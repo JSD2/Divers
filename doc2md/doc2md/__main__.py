@@ -8,6 +8,12 @@ from .moteur import convertir_fichier, estimer, lister_fichiers, nombre, resume_
 
 
 def ligne_de_commande(arguments):
+    # Application sans console (Windows) : pas de sortie standard, on écrit dans le vide.
+    if sys.stdout is None or sys.stderr is None:
+        import os
+        vide = open(os.devnull, "w", encoding="utf-8")
+        sys.stdout = sys.stdout or vide
+        sys.stderr = sys.stderr or vide
     p = argparse.ArgumentParser(prog="doc2md", description="Convertit des documents en Markdown.")
     p.add_argument("chemins", nargs="+", help="fichiers ou dossiers à convertir")
     p.add_argument("-o", "--sortie", help="dossier de sortie (par défaut : à côté de chaque fichier)")

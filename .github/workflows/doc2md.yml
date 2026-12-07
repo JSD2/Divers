@@ -51,8 +51,10 @@ jobs:
         shell: pwsh
         run: |
           "Bonjour" | Out-File -Encoding utf8 essai.txt
-          ./dist/Doc2MD/Doc2MD.exe --cli essai.txt | Out-Host
+          $p = Start-Process -FilePath dist/Doc2MD/Doc2MD.exe -ArgumentList "--cli", "essai.txt" -Wait -PassThru -NoNewWindow
+          "Code de sortie : $($p.ExitCode)"
           if (!(Test-Path essai.md)) { exit 1 }
+          Get-Content essai.md
 
       - name: Test rapide (Mac)
         if: runner.os == 'macOS'
