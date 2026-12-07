@@ -4,7 +4,7 @@ import argparse
 import sys
 
 from . import __version__
-from .moteur import convertir_fichier, lister_fichiers
+from .moteur import convertir_fichier, estimer, lister_fichiers, nombre, resume_estimation
 
 
 def ligne_de_commande(arguments):
@@ -14,13 +14,18 @@ def ligne_de_commande(arguments):
     p.add_argument("--non-recursif", action="store_true", help="ne pas parcourir les sous-dossiers")
     p.add_argument("--version", action="version", version=__version__)
     args = p.parse_args(arguments)
-    erreurs = 0
+    erreurs = gain_total = 0
     for f in lister_fichiers(args.chemins, recursif=not args.non_recursif):
         try:
-            print(f"OK      {f.name} -> {convertir_fichier(f, args.sortie)}")
+            md = convertir_fichier(f, args.sortie)
+            e = estimer(f, md)
+            gain_total += e["gain"] or 0
+            print(f"OK      {f.name} -> {md}  ({resume_estimation(e)})")
         except Exception as e:
             erreurs += 1
             print(f"ERREUR  {f.name} : {e}", file=sys.stderr)
+    if gain_total:
+        print(f"Économie estimée sur les PDF : {nombre(gain_total)} tokens")
     return 1 if erreurs else 0
 
 

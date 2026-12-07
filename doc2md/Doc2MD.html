@@ -696,9 +696,12 @@ function objetPdf(page, nom) {
 
 async function convertirPdf(buf, sortie) {
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+  let texteLu = 0;
   const pages = [];
   const tailles = new Map(); // taille de police -> nombre de caractères
   for (let n = 1; n <= pdf.numPages; n++) {
+    sortie.progression?.(`Conversion… page ${n} / ${pdf.numPages}` + (n > 1 ? ` · PDF d'origine ≈ ${formatNombre(
+      Math.round(texteLu / 3.5 * pdf.numPages / (n - 1)) + pdf.numPages * TOKENS_IMAGE_PAR_PAGE)} tokens` : ""));
     const page = await pdf.getPage(n);
     const contenu = await page.getTextContent();
     const lignes = [];
@@ -718,6 +721,7 @@ async function convertirPdf(buf, sortie) {
         courante.fin = x + (it.width || 0);
         courante.taille = Math.max(courante.taille, taille);
         tailles.set(taille, (tailles.get(taille) || 0) + it.str.length);
+        texteLu += it.str.length;
       }
       if (it.hasEOL) { lignes.push(courante); courante = null; }
     }
@@ -892,12 +896,13 @@ const CONVERTISSEURS = {
 };
 const ANCIENS = { doc: "Word (.docx)", ppt: "PowerPoint (.pptx)", rtf: "Word (.docx)" };
 
-async function convertirFichier(fichier) {
+async function convertirFichier(fichier, progression) {
   const ext = extension(fichier.name);
   if (ANCIENS[ext]) throw new Error(`ancien format : ouvrez-le dans Office et réenregistrez-le en ${ANCIENS[ext]}.`);
   const conv = CONVERTISSEURS[ext];
   if (!conv) throw new Error(`format .${ext || "?"} non pris en charge.`);
   const sortie = new Sortie(fichier.name);
+  sortie.progression = progression;
   const md = nettoyer(await conv(await fichier.arrayBuffer(), sortie));
   return { sortie, md };
 }
@@ -998,7 +1003,7 @@ async function traiter(fichiers) {
     resultats.push(r);
     majTotaux();
     try {
-      Object.assign(r, await convertirFichier(fichier));
+      Object.assign(r, await convertirFichier(fichier, t => { infos.textContent = t; }));
       r.majInfos = () => {
         const images = r.sortie.fichiers.size;
         infos.innerHTML = "";

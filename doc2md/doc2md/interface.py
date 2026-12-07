@@ -12,7 +12,8 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from . import __version__
-from .moteur import EXTENSIONS, convertir_fichier, lister_fichiers, trouver_libreoffice
+from .moteur import (EXTENSIONS, convertir_fichier, estimer, lister_fichiers, nombre,
+                     resume_estimation, trouver_libreoffice)
 
 try:  # Glisser-déposer : facultatif.
     from tkinterdnd2 import DND_FILES, TkinterDnD
@@ -117,6 +118,7 @@ class Application:
         self.journal.pack(fill="both", expand=False, pady=(8, 0))
         self.journal.tag_configure("erreur", foreground="#b00020")
         self.journal.tag_configure("ok", foreground="#1b7f3b")
+        self.journal.tag_configure("info", foreground="gray")
 
         ttk.Label(cadre, text=f"version {__version__}", foreground="gray").pack(anchor="e")
 
@@ -187,20 +189,30 @@ class Application:
         threading.Thread(target=self._travail, args=(list(self.fichiers), sortie), daemon=True).start()
 
     def _travail(self, fichiers, sortie):
-        reussis = 0
-        for f in fichiers:
+        reussis = total = gain = 0
+        for n, f in enumerate(fichiers, start=1):
+            self.file_messages.put(("info", f"… {f.name} ({n}/{len(fichiers)})", None))
             try:
                 md = convertir_fichier(f, sortie)
                 reussis += 1
-                self.file_messages.put(("ok", f"✓ {f.name}  →  {md.name}", md.parent))
+                e = estimer(f, md)
+                total += e["tokens"]
+                gain += e["gain"] or 0
+                self.file_messages.put(("ok", f"✓ {f.name}  →  {md.name}   {resume_estimation(e)}", md.parent))
             except Exception as e:
                 self.file_messages.put(("erreur", f"✗ {f.name} : {e}", None))
-        self.file_messages.put(("fin", f"Terminé : {reussis}/{len(fichiers)} fichier(s) converti(s).", None))
+        fin = f"Terminé : {reussis}/{len(fichiers)} fichier(s) converti(s), ≈ {nombre(total)} tokens au total."
+        if gain:
+            fin += f" Économie estimée sur les PDF : ≈ {nombre(gain)} tokens."
+        self.file_messages.put(("fin", fin, None))
 
     def lire_messages(self):
         try:
             while True:
                 genre, texte, dossier = self.file_messages.get_nowait()
+                if genre == "info":
+                    self.ecrire(texte, "info")
+                    continue
                 if genre == "fin":
                     self.ecrire(texte)
                     self.en_cours = False

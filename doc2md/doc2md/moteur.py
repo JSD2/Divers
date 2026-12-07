@@ -137,3 +137,43 @@ def lister_fichiers(chemins, recursif: bool = True) -> list[Path]:
             vus.add(f.resolve())
             uniques.append(f)
     return uniques
+
+
+# --- Estimation des tokens -------------------------------------------------
+# Environ 1 token pour 3,5 caractères en français. Un PDF envoyé à Claude est lu
+# page par page à la fois comme texte et comme image (environ 1 600 tokens par page).
+CARACTERES_PAR_TOKEN = 3.5
+TOKENS_IMAGE_PAR_PAGE = 1600
+
+
+def tokens(texte: str) -> int:
+    return round(len(texte) / CARACTERES_PAR_TOKEN)
+
+
+def estimer(source: Path | str, chemin_md: Path | str) -> dict:
+    """Tokens du .md produit et, pour un PDF, coût estimé de l'original et économie."""
+    import re
+
+    md = Path(chemin_md).read_text(encoding="utf-8")
+    resultat = {"tokens": tokens(md), "origine": None, "gain": None, "pourcent": None}
+    if Path(source).suffix.lower() == ".pdf":
+        import pymupdf
+
+        with pymupdf.open(source) as doc:
+            pages = doc.page_count
+        texte = tokens(re.sub(r"!\[[^\]]*\]\([^)]*\)", "", md))
+        origine = texte + pages * TOKENS_IMAGE_PAR_PAGE
+        gain = max(0, origine - resultat["tokens"])
+        resultat.update(origine=origine, gain=gain, pourcent=round(100 * gain / origine) if origine else 0)
+    return resultat
+
+
+def nombre(n: int) -> str:
+    return f"{n:,}".replace(",", " ")
+
+
+def resume_estimation(e: dict) -> str:
+    texte = f"≈ {nombre(e['tokens'])} tokens"
+    if e["origine"]:
+        texte += f" · PDF d'origine ≈ {nombre(e['origine'])} · économie ≈ {nombre(e['gain'])} ({e['pourcent']} %)"
+    return texte
