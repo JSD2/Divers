@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+doc2md/build/
+doc2md/dist/
+*.spec

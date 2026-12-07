@@ -1,0 +1,82 @@
+name: Doc2MD - applications Mac et Windows
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "doc2md/**"
+      - ".github/workflows/doc2md.yml"
+    tags:
+      - "doc2md-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  construire:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            nom: Doc2MD-Windows
+          - os: macos-latest
+            nom: Doc2MD-Mac
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: doc2md
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Fabrication de l'application
+        run: >
+          pyinstaller --noconfirm --windowed --name Doc2MD
+          --collect-all pymupdf --collect-all pymupdf4llm
+          --collect-all extract_msg --collect-all tkinterdnd2
+          --collect-data mammoth
+          lancer.py
+
+      - name: Test rapide (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "Bonjour" | Out-File -Encoding utf8 essai.txt
+          ./dist/Doc2MD/Doc2MD.exe --cli essai.txt | Out-Host
+          if (!(Test-Path essai.md)) { exit 1 }
+
+      - name: Test rapide (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          echo "Bonjour" > essai.txt
+          ./dist/Doc2MD.app/Contents/MacOS/Doc2MD --cli essai.txt
+          test -f essai.md
+
+      - name: Archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist/Doc2MD -DestinationPath ${{ matrix.nom }}.zip
+
+      - name: Archive (Mac)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/Doc2MD.app ${{ matrix.nom }}.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.nom }}
+          path: doc2md/${{ matrix.nom }}.zip
+
+      - name: Publication (versions étiquetées)
+        if: startsWith(github.ref, 'refs/tags/doc2md-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: doc2md/${{ matrix.nom }}.zip
