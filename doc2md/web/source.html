@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doc2MD : convertir en Markdown</title>
+<style>
+  :root {
+    --fond: #f6f5f2; --carte: #ffffff; --texte: #1f2328; --doux: #656d76;
+    --bord: #d8d6d0; --accent: #2f5d8a; --accent-clair: #e8eff6; --ok: #1b7f3b; --erreur: #b42318;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fond: #17181a; --carte: #202226; --texte: #e6e6e6; --doux: #9aa0a6;
+      --bord: #3a3d42; --accent: #7fb0e0; --accent-clair: #24303c; --ok: #5cc27e; --erreur: #f2786b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; background: var(--fond); color: var(--texte); }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 20px 48px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  .sous-titre { color: var(--doux); margin: 0 0 24px; }
+  #zone {
+    border: 2px dashed var(--bord); border-radius: 12px; background: var(--carte);
+    padding: 36px 20px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  #zone.survol { border-color: var(--accent); background: var(--accent-clair); }
+  #zone strong { display: block; font-size: 17px; margin-bottom: 4px; }
+  #zone span { color: var(--doux); font-size: 13px; }
+  .options { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin: 16px 0; }
+  .options label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  button {
+    font: inherit; border: 1px solid var(--bord); background: var(--carte); color: var(--texte);
+    border-radius: 8px; padding: 6px 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.principal { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { button.principal { color: #111; } }
+  button:disabled { opacity: .5; cursor: default; }
+  #resultats { display: flex; flex-direction: column; gap: 10px; }
+  .fichier { background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; padding: 12px 14px; }
+  .ligne { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .nom { font-weight: 600; flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+  .infos { color: var(--doux); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .etat-ok { color: var(--ok); } .etat-erreur { color: var(--erreur); }
+  .actions { display: flex; gap: 6px; }
+  .actions button { padding: 4px 10px; font-size: 13px; }
+  pre.apercu {
+    margin: 10px 0 0; max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+    background: var(--fond); border: 1px solid var(--bord); border-radius: 8px; padding: 12px;
+    font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  .barre-globale { display: none; gap: 10px; align-items: center; margin: 20px 0 10px; }
+  .barre-globale.visible { display: flex; }
+  .barre-globale .infos { flex: 1; }
+  footer { margin-top: 36px; color: var(--doux); font-size: 13px; }
+  footer p { margin: 4px 0; }
+  .note { font-size: 13px; color: var(--doux); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Doc2MD</h1>
+  <p class="sous-titre">Convertit vos documents en Markdown, directement dans le navigateur. Aucun fichier ne quitte votre ordinateur.</p>
+
+  <div id="zone" tabindex="0" role="button" aria-label="Choisir des fichiers à convertir">
+    <strong>Déposez vos fichiers ici, ou cliquez pour les choisir</strong>
+    <span>Word .docx · Excel .xlsx .xls · PowerPoint .pptx · PDF · Outlook .msg .eml · HTML, TXT, CSV, images</span>
+  </div>
+  <input type="file" id="choix" multiple hidden
+         accept=".docx,.docm,.xlsx,.xlsm,.xls,.ods,.pptx,.pptm,.pdf,.msg,.eml,.html,.htm,.txt,.csv,.png,.jpg,.jpeg,.gif,.webp">
+
+  <div class="options">
+    <label><input type="checkbox" id="sans-images">
+      Texte seul, sans images (le plus économe pour une IA)</label>
+  </div>
+
+  <div class="barre-globale" id="barre-globale">
+    <span class="infos" id="total"></span>
+    <button id="tout-copier">Tout copier</button>
+    <button class="principal" id="tout-telecharger">Tout télécharger</button>
+    <button id="vider">Vider</button>
+  </div>
+  <div id="resultats"></div>
+
+  <footer>
+    <p>Avec images, chaque document est téléchargé en .zip : le fichier .md et son dossier d'images. Gardez-les ensemble.</p>
+    <p>Le nombre de tokens est une estimation (environ 1 token pour 3,5 caractères en français).</p>
+    <p>Anciens formats .doc et .ppt : réenregistrez-les en .docx ou .pptx depuis Office. Un PDF scanné ne donne que l'image des pages, sans le texte.</p>
+  </footer>
+</main>
+
+<!--LIB:jszip-->
+<!--LIB:mammoth-->
+<!--LIB:xlsx-->
+<!--LIB:pdfjs-->
+<!--LIB:pdfworker-->
+<!--LIB:paquet-->
+
+<script>
+"use strict";
+
+/* ========================================================================
+   Outils communs
+   ======================================================================== */
+
+const EXT_IMAGES = { "image/png": "png", "image/jpeg": "jpg", "image/jpg": "jpg", "image/gif": "gif",
+  "image/webp": "webp", "image/bmp": "bmp", "image/tiff": "tif", "image/svg+xml": "svg",
+  "image/x-emf": "emf", "image/x-wmf": "wmf", "image/emf": "emf", "image/wmf": "wmf" };
+
+function nomSur(nom, defaut = "fichier") {
+  const n = (nom || "").normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^\w.\-]+/g, "_").replace(/^[._]+|[._]+$/g, "");
+  return n || defaut;
+}
+function base(nom) { const i = nom.lastIndexOf("."); return i > 0 ? nom.slice(0, i) : nom; }
+function extension(nom) { const i = nom.lastIndexOf("."); return i > 0 ? nom.slice(i + 1).toLowerCase() : ""; }
+
+function cellule(v) {
+  return String(v ?? "").trim().replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>");
+}
+function tableauMd(lignes) {
+  if (!lignes.length) return "";
+  const largeur = Math.max(...lignes.map(l => l.length));
+  const l2 = lignes.map(l => { const c = l.map(cellule); while (c.length < largeur) c.push(""); return c; });
+  return ["| " + l2[0].join(" | ") + " |", "|" + "---|".repeat(largeur),
+          ...l2.slice(1).map(l => "| " + l.join(" | ") + " |")].join("\n");
+}
+function nettoyer(md) {
+  return md.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+}
+function decoderTexte(octets) {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(octets); }
+  catch { return new TextDecoder("windows-1252").decode(octets); }
+}
+function abaisserTitres(md, niveaux = 1) {
+  return md.replace(/^(#{1,6}) /gm, (m, h) => "#".repeat(Math.min(6, h.length + niveaux)) + " ");
+}
+
+/** Le .md produit et ses ressources (images, pièces jointes). */
+class Sortie {
+  constructor(nomSource) {
+    this.nomSource = nomSource;
+    this.nomMd = base(nomSource) + ".md";
+    this.dossier = nomSur(base(nomSource)) + "_fichiers";
+    this.fichiers = new Map();   // chemin relatif -> Uint8Array
+    this.empreintes = new Map(); // empreinte -> chemin
+    this.compteur = 0;
+  }
+  ajouter(octets, ext = "png", nom = null) {
+    octets = octets instanceof Uint8Array ? octets : new Uint8Array(octets);
+    const empreinte = octets.length + ":" + Array.from(octets.subarray(0, 64)).join(",") +
+      ":" + Array.from(octets.subarray(Math.max(0, octets.length - 64))).join(",");
+    if (this.empreintes.has(empreinte)) return this.empreintes.get(empreinte);
+    ext = (ext || "bin").toLowerCase().replace(/^\./, "").replace("jpeg", "jpg");
+    let racine;
+    if (nom) { racine = nomSur(base(nom)); ext = extension(nom) || ext; }
+    else { this.compteur++; racine = "image_" + String(this.compteur).padStart(3, "0"); }
+    let chemin = `${this.dossier}/${racine}.${ext}`, n = 2;
+    while (this.fichiers.has(chemin)) chemin = `${this.dossier}/${racine}_${n++}.${ext}`;
+    this.fichiers.set(chemin, octets);
+    this.empreintes.set(empreinte, chemin);
+    return chemin;
+  }
+}
+
+function base64VersOctets(b64) {
+  const bin = atob(b64.replace(/\s/g, ""));
+  const o = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i);
+  return o;
+}
+
+/* ---- HTML -> Markdown ---------------------------------------------------- */
+
+function creerTurndown() {
+  const td = new TurndownService({ headingStyle: "atx", bulletListMarker: "-", codeBlockStyle: "fenced", emDelimiter: "*" });
+  td.remove(["script", "style", "head", "title", "meta", "link", "noscript"]);
+  // Tableaux : vrai tableau Markdown pour les données, contenu simple pour les tableaux de mise en page (mails).
+  td.addRule("tableau", {
+    filter: "table",
+    replacement(contenu, noeud) {
+      const lignes = Array.from(noeud.rows).filter(r => r.closest("table") === noeud);
+      const largeur = Math.max(0, ...lignes.map(r => r.cells.length));
+      const miseEnPage = noeud.querySelector("table") || largeur <= 1 || lignes.length === 0;
+      if (miseEnPage) return "\n\n" + contenu + "\n\n";
+      const donnees = lignes.map(r => Array.from(r.cells).map(c => {
+        const img = c.querySelector("img");
+        const texte = c.innerText !== undefined ? c.innerText : c.textContent;
+        return (texte || "").replace(/\s*\n\s*/g, " ").trim() + (img ? ` ![](${img.getAttribute("src")})` : "");
+      }));
+      return "\n\n" + tableauMd(donnees) + "\n\n";
+    }
+  });
+  td.addRule("cellules", { filter: ["td", "th"], replacement: c => " " + c + " " });
+  td.addRule("lignes", { filter: ["tr"], replacement: c => "\n\n" + c + "\n\n" });
+  td.addRule("barre", { filter: ["del", "s", "strike"], replacement: c => "~~" + c + "~~" });
+  td.addRule("imageVide", {
+    filter: n => n.nodeName === "IMG" && !n.getAttribute("src"),
+    replacement: () => ""
+  });
+  return td;
+}
+let TD = null;
+
+function htmlVersMd(html, sortie, cids = {}) {
+  TD = TD || creerTurndown();
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  for (const img of doc.querySelectorAll("img")) {
+    const src = img.getAttribute("src") || "";
+    const m = src.match(/^data:image\/([\w.+-]+);base64,(.*)$/i);
+    if (m && sortie) {
+      try { img.setAttribute("src", sortie.ajouter(base64VersOctets(m[2]), m[1].split("+")[0])); }
+      catch { img.removeAttribute("src"); }
+    } else if (/^cid:/i.test(src)) {
+      const cle = src.slice(4).replace(/^<|>$/g, "");
+      if (cids[cle]) img.setAttribute("src", cids[cle]); else img.removeAttribute("src");
+    } else if (/^https?:/i.test(src) && (img.width === 1 || img.getAttribute("width") === "1")) {
+      img.removeAttribute("src"); // pixels espions des mails
+    }
+  }
+  return TD.turndown(doc.body || doc.documentElement)
+    .replace(/^(\s*)-   /gm, "$1- ").replace(/^(\s*)(\d+)\.  /gm, "$1$2. ");
+}
+
+/* ========================================================================
+   Convertisseurs
+   ======================================================================== */
+
+/* ---- Word ---------------------------------------------------------------- */
+const STYLES_WORD = [
+  "p[style-name='Titre'] => h1:fresh", "p[style-name='Sous-titre'] => h2:fresh",
+  ...[1, 2, 3, 4, 5, 6].map(n => `p[style-name='Titre ${n}'] => h${n}:fresh`),
+  "p[style-name='Title'] => h1:fresh", "p[style-name='Subtitle'] => h2:fresh",
+  "p[style-name='Citation'] => blockquote > p:fresh", "p[style-name='Quote'] => blockquote > p:fresh",
+];
+async function convertirWord(buf, sortie) {
+  const res = await mammoth.convertToHtml({ arrayBuffer: buf }, {
+    styleMap: STYLES_WORD,
+    convertImage: mammoth.images.imgElement(img => img.read("base64").then(b64 => ({
+      src: `data:${img.contentType || "image/png"};base64,${b64}`
+    })))
+  });
+  return htmlVersMd(res.value, sortie);
+}
+
+/* ---- Excel --------------------------------------------------------------- */
+async function convertirExcel(buf, sortie) {
+  const wb = XLSX.read(buf, { type: "array", cellDates: true, cellNF: true, cellFormula: true });
+  const parties = [`# ${base(sortie.nomSource)}`];
+  for (const nomFeuille of wb.SheetNames) {
+    const ws = wb.Sheets[nomFeuille];
+    parties.push(`## ${nomFeuille}`);
+    if (!ws || !ws["!ref"]) { parties.push("_Feuille vide._"); continue; }
+    const p = XLSX.utils.decode_range(ws["!ref"]);
+    let lignes = [];
+    for (let r = p.s.r; r <= p.e.r; r++) {
+      const l = [];
+      for (let c = p.s.c; c <= p.e.c; c++) {
+        const cel = ws[XLSX.utils.encode_cell({ r, c })];
+        let t = "";
+        if (cel) {
+          if (cel.w != null) t = cel.w;
+          else if (cel.v instanceof Date) t = cel.v.toLocaleDateString("fr-FR");
+          else if (cel.v != null) t = String(cel.v);
+          else if (cel.f) t = "=" + cel.f;
+        }
+        l.push(t);
+      }
+      lignes.push(l);
+    }
+    lignes = lignes.filter(l => l.some(c => c.trim()));
+    if (!lignes.length) { parties.push("_Feuille vide._"); continue; }
+    const cols = lignes[0].map((_, i) => i).filter(i => lignes.some(l => (l[i] || "").trim()));
+    lignes = lignes.map(l => l.slice(cols[0], cols[cols.length - 1] + 1));
+    parties.push(tableauMd(lignes));
+  }
+  // Images du classeur (xlsx uniquement).
+  try {
+    const zip = await JSZip.loadAsync(buf);
+    const medias = Object.keys(zip.files).filter(f => /^xl\/media\//.test(f)).sort();
+    if (medias.length) {
+      parties.push("## Images");
+      for (const f of medias) {
+        const lien = sortie.ajouter(await zip.file(f).async("uint8array"), extension(f));
+        parties.push(`![](${lien})`);
+      }
+    }
+  } catch { /* .xls : pas une archive zip */ }
+  return parties.join("\n\n");
+}
+
+/* ---- PowerPoint ---------------------------------------------------------- */
+const NS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+function xml(texte) { return new DOMParser().parseFromString(texte, "application/xml"); }
+function enfants(el, nom) { return Array.from(el?.children || []).filter(e => e.localName === nom); }
+function enfant(el, nom) { return enfants(el, nom)[0] || null; }
+function descendants(el, nom) { return el ? Array.from(el.getElementsByTagNameNS("*", nom)) : []; }
+function cheminRelatif(dossier, cible) {
+  const parts = (dossier + "/" + cible).split("/"), res = [];
+  for (const p of parts) { if (p === "..") res.pop(); else if (p && p !== ".") res.push(p); }
+  return res.join("/");
+}
+async function relations(zip, chemin) {
+  const dossier = chemin.slice(0, chemin.lastIndexOf("/"));
+  const fichierRels = `${dossier}/_rels/${chemin.slice(chemin.lastIndexOf("/") + 1)}.rels`;
+  const f = zip.file(fichierRels);
+  const rels = {};
+  if (!f) return rels;
+  for (const r of descendants(xml(await f.async("string")), "Relationship")) {
+    const cible = r.getAttribute("Target");
+    rels[r.getAttribute("Id")] = {
+      type: r.getAttribute("Type") || "",
+      chemin: r.getAttribute("TargetMode") === "External" ? null : cheminRelatif(dossier, cible)
+    };
+  }
+  return rels;
+}
+function texteParagraphe(p) {
+  let t = "";
+  for (const e of p.getElementsByTagNameNS("*", "*")) {
+    if (e.localName === "t") t += e.textContent;
+    else if (e.localName === "br") t += " ";
+  }
+  return t.trim();
+}
+function position(forme) {
+  const off = descendants(forme, "off")[0];
+  return off ? [Number(off.getAttribute("y")) || 0, Number(off.getAttribute("x")) || 0] : [0, 0];
+}
+function nombreFr(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? String(n).replace(".", ",") : String(v ?? "");
+}
+
+async function graphiquePptx(zip, chemin) {
+  const doc = xml(await zip.file(chemin).async("string"));
+  const titre = descendants(enfant(descendants(doc, "chart")[0], "title"), "t").map(t => t.textContent).join("") || "Graphique";
+  const series = descendants(doc, "ser").map(s => {
+    const nom = descendants(enfant(s, "tx"), "v").map(v => v.textContent).join("");
+    const cats = descendants(enfant(s, "cat"), "pt").map(p => descendants(p, "v")[0]?.textContent ?? "");
+    const vals = descendants(enfant(s, "val"), "pt").map(p => descendants(p, "v")[0]?.textContent ?? "");
+    return { nom, cats, vals };
+  });
+  if (!series.length) return `_${titre} : graphique non converti._`;
+  const cats = series[0].cats.length ? series[0].cats : series[0].vals.map((_, i) => String(i + 1));
+  const lignes = [["", ...series.map(s => s.nom)]];
+  cats.forEach((c, i) => lignes.push([c, ...series.map(s => nombreFr(s.vals[i]))]));
+  return `**${titre}**\n\n` + tableauMd(lignes);
+}
+
+async function formesPptx(conteneur, zip, rels, sortie, blocs) {
+  const formes = Array.from(conteneur.children).filter(e =>
+    ["sp", "pic", "graphicFrame", "grpSp", "cxnSp"].includes(e.localName));
+  formes.sort((a, b) => { const [ya, xa] = position(a), [yb, xb] = position(b); return ya - yb || xa - xb; });
+  let titre = null;
+  for (const f of formes) {
+    if (f.localName === "grpSp") { await formesPptx(f, zip, rels, sortie, blocs); continue; }
+    if (f.localName === "pic") {
+      const blip = descendants(f, "blip")[0];
+      const id = blip?.getAttributeNS(NS_REL, "embed");
+      const rel = id && rels[id];
+      if (rel?.chemin && zip.file(rel.chemin)) {
+        const lien = sortie.ajouter(await zip.file(rel.chemin).async("uint8array"), extension(rel.chemin));
+        const descr = (descendants(f, "cNvPr")[0]?.getAttribute("descr") || "").replace(/\s+/g, " ").replace(/]/g, "");
+        blocs.push(`![${descr}](${lien})`);
+      }
+      continue;
+    }
+    if (f.localName === "graphicFrame") {
+      const tbl = descendants(f, "tbl")[0];
+      if (tbl) {
+        blocs.push(tableauMd(descendants(tbl, "tr").map(tr =>
+          descendants(tr, "tc").map(tc => descendants(tc, "p").map(texteParagraphe).filter(Boolean).join(" ")))));
+        continue;
+      }
+      const ch = descendants(f, "chart")[0];
+      const id = ch?.getAttributeNS(NS_REL, "id");
+      if (id && rels[id]?.chemin && zip.file(rels[id].chemin)) {
+        try { blocs.push(await graphiquePptx(zip, rels[id].chemin)); }
+        catch { blocs.push("_Graphique non converti._"); }
+      }
+      continue;
+    }
+    if (f.localName === "sp") {
+      const ph = descendants(enfant(f, "nvSpPr"), "ph")[0];
+      const type = ph ? (ph.getAttribute("type") || "obj") : null;
+      if (["sldNum", "dt", "ftr"].includes(type)) continue;
+      const corps = enfant(f, "txBody");
+      if (!corps) continue;
+      const paragraphes = enfants(corps, "p");
+      if (type === "title" || type === "ctrTitle") {
+        titre = paragraphes.map(texteParagraphe).filter(Boolean).join(" ");
+        blocs.titre = blocs.titre || titre;
+        continue;
+      }
+      const puces = type === "body" || type === "obj";
+      const lignes = [];
+      for (const p of paragraphes) {
+        const t = texteParagraphe(p);
+        if (!t) continue;
+        const pPr = enfant(p, "pPr");
+        const niveau = Number(pPr?.getAttribute("lvl") || 0);
+        const sansPuce = pPr && enfant(pPr, "buNone");
+        const avecPuce = pPr && (enfant(pPr, "buChar") || enfant(pPr, "buAutoNum"));
+        lignes.push((puces && !sansPuce) || avecPuce ? "  ".repeat(niveau) + "- " + t : t);
+      }
+      if (lignes.length) blocs.push(lignes.join("\n"));
+    }
+  }
+}
+
+async function convertirPowerPoint(buf, sortie) {
+  const zip = await JSZip.loadAsync(buf);
+  const pres = xml(await zip.file("ppt/presentation.xml").async("string"));
+  const relsPres = await relations(zip, "ppt/presentation.xml");
+  const diapos = descendants(pres, "sldId").map(s => relsPres[s.getAttributeNS(NS_REL, "id")]?.chemin).filter(Boolean);
+  const parties = [`# ${base(sortie.nomSource)}`];
+  let n = 0;
+  for (const chemin of diapos) {
+    n++;
+    if (!zip.file(chemin)) continue;
+    const doc = xml(await zip.file(chemin).async("string"));
+    if (doc.documentElement.getAttribute("show") === "0") continue; // diapositive masquée
+    const rels = await relations(zip, chemin);
+    const blocs = [];
+    const arbre = descendants(doc, "spTree")[0];
+    if (arbre) await formesPptx(arbre, zip, rels, sortie, blocs);
+    parties.push(`## Diapositive ${n}` + (blocs.titre ? ` : ${blocs.titre}` : ""));
+    parties.push(...blocs);
+    const relNotes = Object.values(rels).find(r => r.type.endsWith("/notesSlide"));
+    if (relNotes?.chemin && zip.file(relNotes.chemin)) {
+      const notes = xml(await zip.file(relNotes.chemin).async("string"));
+      const texte = descendants(notes, "sp")
+        .filter(sp => descendants(sp, "ph")[0]?.getAttribute("type") === "body")
+        .flatMap(sp => descendants(sp, "p").map(texteParagraphe)).filter(Boolean).join("\n");
+      if (texte) parties.push("> **Notes :** " + texte.replace(/\n/g, "\n> "));
+    }
+  }
+  return parties.join("\n\n");
+}
+
+/* ---- PDF ----------------------------------------------------------------- */
+async function imageVersPng(img) {
+  const { width: l, height: h } = img;
+  if (!l || !h || l * h < 2500) return null; // ignore les très petites images (puces, filets)
+  const canvas = document.createElement("canvas");
+  canvas.width = l; canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (img.bitmap) ctx.drawImage(img.bitmap, 0, 0);
+  else if (img.data) {
+    const rgba = new Uint8ClampedArray(l * h * 4), d = img.data;
+    if (img.kind === 3) rgba.set(d.subarray(0, rgba.length));
+    else if (img.kind === 2) for (let i = 0, j = 0; j < rgba.length; i += 3, j += 4) { rgba[j] = d[i]; rgba[j + 1] = d[i + 1]; rgba[j + 2] = d[i + 2]; rgba[j + 3] = 255; }
+    else if (img.kind === 1) {
+      const parLigne = (l + 7) >> 3;
+      for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) {
+        const bit = (d[y * parLigne + (x >> 3)] >> (7 - (x & 7))) & 1, v = bit ? 255 : 0, j = (y * l + x) * 4;
+        rgba[j] = rgba[j + 1] = rgba[j + 2] = v; rgba[j + 3] = 255;
+      }
+    } else return null;
+    ctx.putImageData(new ImageData(rgba, l, h), 0, 0);
+  } else return null;
+  const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
+  return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+}
+
+function objetPdf(page, nom) {
+  const source = nom.startsWith("g_") ? page.commonObjs : page.objs;
+  return new Promise(resolve => {
+    const minuteur = setTimeout(() => resolve(null), 3000);
+    try { source.get(nom, o => { clearTimeout(minuteur); resolve(o); }); }
+    catch { clearTimeout(minuteur); resolve(null); }
+  });
+}
+
+async function convertirPdf(buf, sortie) {
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+  const pages = [];
+  const tailles = new Map(); // taille de police -> nombre de caractères
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const contenu = await page.getTextContent();
+    const lignes = [];
+    let courante = null;
+    for (const it of contenu.items) {
+      if (!("str" in it)) continue;
+      const taille = Math.round(Math.hypot(it.transform[2], it.transform[3]) * 2) / 2 || Math.round(it.height);
+      const x = it.transform[4], y = it.transform[5];
+      if (!courante || Math.abs(y - courante.y) > Math.max(2, taille * 0.4)) {
+        if (courante) lignes.push(courante);
+        courante = { y, x, fin: x, taille, texte: "" };
+      }
+      if (it.str) {
+        const ecart = x - courante.fin;
+        if (courante.texte && ecart > taille * 0.15 && !/\s$/.test(courante.texte) && !/^\s/.test(it.str)) courante.texte += " ";
+        courante.texte += it.str;
+        courante.fin = x + (it.width || 0);
+        courante.taille = Math.max(courante.taille, taille);
+        tailles.set(taille, (tailles.get(taille) || 0) + it.str.length);
+      }
+      if (it.hasEOL) { lignes.push(courante); courante = null; }
+    }
+    if (courante) lignes.push(courante);
+
+    // Images de la page
+    const images = [];
+    try {
+      const ops = await page.getOperatorList();
+      const O = pdfjsLib.OPS;
+      for (let i = 0; i < ops.fnArray.length; i++) {
+        const fn = ops.fnArray[i];
+        if (fn === O.paintImageXObject || fn === O.paintJpegXObject || fn === O.paintImageXObjectRepeat) {
+          const obj = await objetPdf(page, ops.argsArray[i][0]);
+          const png = obj && await imageVersPng(obj);
+          if (png) images.push(sortie.ajouter(png, "png"));
+        } else if (fn === O.paintInlineImageXObject) {
+          const png = await imageVersPng(ops.argsArray[i][0]);
+          if (png) images.push(sortie.ajouter(png, "png"));
+        }
+      }
+    } catch { /* images ignorées pour cette page */ }
+    pages.push({ lignes: lignes.filter(l => l.texte.trim()), images: [...new Set(images)] });
+    page.cleanup();
+  }
+
+  // Taille du texte courant = la plus fréquente ; au-dessus, ce sont des titres.
+  const corps = [...tailles.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 10;
+  const titres = [...new Set([...tailles.keys()].filter(t => t > corps * 1.15))].sort((a, b) => b - a).slice(0, 3);
+  const parties = [];
+  pages.forEach((p, i) => {
+    if (pages.length > 1) parties.push(`<!-- page ${i + 1} -->`);
+    let paragraphe = [], precedente = null;
+    const vider = () => { if (paragraphe.length) parties.push(paragraphe.join(" ").replace(/(\w)- (\w)/g, "$1$2")); paragraphe = []; };
+    for (const l of p.lignes) {
+      const texte = l.texte.trim();
+      const niveau = titres.findIndex(t => l.taille >= t - 0.25);
+      if (niveau >= 0 && texte.length < 200) { vider(); parties.push("#".repeat(niveau + 1) + " " + texte); precedente = null; continue; }
+      const puce = /^[•●▪◦‣∙·\-–—]\s*/.test(texte) || /^\d{1,2}[.)]\s/.test(texte);
+      const saut = precedente && (precedente.y - l.y) > l.taille * 1.9;
+      if (puce || saut) vider();
+      paragraphe.push(puce ? texte.replace(/^[•●▪◦‣∙·\-–—]\s*/, "- ") : texte);
+      if (puce) vider();
+      precedente = l;
+    }
+    vider();
+    for (const lien of p.images) parties.push(`![](${lien})`);
+  });
+  if (!pages.some(p => p.lignes.length)) parties.unshift("_Ce PDF ne contient pas de texte (document scanné ?) : seules les images des pages sont reprises._");
+  return parties.join("\n\n");
+}
+
+/* ---- Mails --------------------------------------------------------------- */
+function enteteMail(sujet, champs) {
+  const l = [`# ${sujet || "(sans objet)"}`, ""];
+  for (const [nom, val] of champs) if (val) l.push(`- **${nom} :** ${String(val).replace(/\s+/g, " ").replace(/</g, "&lt;").replace(/>/g, "&gt;")}`);
+  return l.join("\n");
+}
+function adresse(a) {
+  if (!a) return "";
+  if (Array.isArray(a)) return a.map(adresse).filter(Boolean).join(", ");
+  if (a.group) return adresse(a.group);
+  return a.name && a.address ? `${a.name} <${a.address}>` : (a.address || a.name || "");
+}
+
+async function piecesJointes(pieces, sortie) {
+  if (!pieces.length) return "";
+  const parties = ["## Pièces jointes"];
+  const liste = [], conversions = [];
+  for (const { nom, octets } of pieces) {
+    const lien = sortie.ajouter(octets, extension(nom) || "bin", nom);
+    liste.push(`- [${nom}](${lien})`);
+    const conv = CONVERTISSEURS[extension(nom)];
+    if (conv && !["png", "jpg", "jpeg", "gif", "webp"].includes(extension(nom))) {
+      try {
+        const sous = new Sortie(nom);
+        sous.dossier = sortie.dossier + "/" + sous.dossier;
+        const md = await conv(octets.buffer.slice(octets.byteOffset, octets.byteOffset + octets.byteLength), sous);
+        for (const [c, o] of sous.fichiers) sortie.fichiers.set(c, o);
+        conversions.push(`---\n\n## Contenu de la pièce jointe : ${nom}\n\n` + abaisserTitres(md, 2));
+      } catch (e) { liste[liste.length - 1] += ` (conversion impossible : ${e.message})`; }
+    }
+  }
+  parties.push(liste.join("\n"), ...conversions);
+  return parties.join("\n\n");
+}
+
+async function convertirEml(buf, sortie) {
+  const m = await PostalMime.parse(buf);
+  const cids = {}, pieces = [];
+  for (const pj of m.attachments || []) {
+    const octets = new Uint8Array(pj.content instanceof ArrayBuffer ? pj.content : new TextEncoder().encode(pj.content));
+    const cid = (pj.contentId || "").replace(/^<|>$/g, "");
+    if (cid && m.html && m.html.includes("cid:" + cid)) cids[cid] = sortie.ajouter(octets, EXT_IMAGES[pj.mimeType] || extension(pj.filename || "") || "png");
+    else pieces.push({ nom: pj.filename || `piece.${(pj.mimeType || "/bin").split("/")[1]}`, octets });
+  }
+  const date = m.date ? new Date(m.date).toLocaleString("fr-FR") : "";
+  const corps = m.html ? htmlVersMd(m.html, sortie, cids) : (m.text || "");
+  return enteteMail(m.subject, [["De", adresse(m.from)], ["À", adresse(m.to)], ["Cc", adresse(m.cc)], ["Date", date]])
+    + "\n\n---\n\n" + corps + "\n\n" + await piecesJointes(pieces, sortie);
+}
+
+async function convertirMsg(buf, sortie) {
+  const lecteur = new MsgReader(buf);
+  const info = lecteur.getFileData();
+  if (info.error) throw new Error(info.error);
+  return mailMsg(lecteur, info, sortie);
+}
+
+async function mailMsg(lecteur, info, sortie) {
+  // Corps : HTML si présent, sinon HTML encapsulé dans le RTF (cas fréquent d'Outlook), sinon texte.
+  let html = info.bodyHtml || (info.html ? decoderTexte(info.html) : "");
+  let texte = info.body || "";
+  if (!html && info.compressedRtf) {
+    try {
+      const r = rtfVersHtml(info.compressedRtf);
+      if (r.mode === "html") html = r.text; else if (!texte) texte = r.text;
+    } catch { /* on garde le texte brut */ }
+  }
+  const cids = {}, pieces = [], encapsules = [];
+  for (const pj of info.attachments || []) {
+    if (pj.innerMsgContent) { encapsules.push(pj); continue; }
+    let fichier;
+    try { fichier = lecteur.getAttachment(pj); } catch { continue; }
+    const nom = fichier.fileName || pj.fileName || pj.fileNameShort || "piece";
+    const octets = fichier.content instanceof Uint8Array ? fichier.content : new Uint8Array(fichier.content || []);
+    const cid = (pj.pidContentId || "").replace(/^<|>$/g, "");
+    if (cid && html.includes("cid:" + cid)) cids[cid] = sortie.ajouter(octets, extension(nom) || "png");
+    else pieces.push({ nom, octets });
+  }
+  const destinataires = t => (info.recipients || []).filter(r => (r.recipType || "to") === t)
+    .map(r => r.name && r.email && r.name !== r.email ? `${r.name} <${r.email}>` : (r.email || r.name)).join(", ");
+  const de = info.senderName && info.senderEmail ? `${info.senderName} <${info.senderEmail}>` : (info.senderEmail || info.senderName);
+  const brute = info.messageDeliveryTime || info.clientSubmitTime || info.creationTime;
+  const date = brute ? new Date(brute).toLocaleString("fr-FR") : "";
+  const corps = html ? htmlVersMd(html, sortie, cids) : texte;
+  let md = enteteMail(info.subject, [["De", de], ["À", destinataires("to")], ["Cc", destinataires("cc")], ["Date", date]])
+    + "\n\n---\n\n" + corps + "\n\n" + await piecesJointes(pieces, sortie);
+  // Mails joints à ce mail
+  for (const pj of encapsules) {
+    try {
+      const sous = pj.innerMsgContentFields;
+      sous.attachments = sous.attachments || [];
+      md += "\n\n---\n\n## Mail joint\n\n" + abaisserTitres(await mailMsg(lecteur, sous, sortie), 2);
+    } catch { md += `\n\n_Mail joint « ${pj.name || pj.fileName || ""} » non converti._`; }
+  }
+  return md;
+}
+
+/* ---- Divers -------------------------------------------------------------- */
+async function convertirTexte(buf) { return decoderTexte(new Uint8Array(buf)); }
+async function convertirHtml(buf, sortie) { return htmlVersMd(decoderTexte(new Uint8Array(buf)), sortie); }
+async function convertirCsv(buf, sortie) {
+  const wb = XLSX.read(decoderTexte(new Uint8Array(buf)), { type: "string", raw: true });
+  const lignes = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" })
+    .filter(l => l.some(c => String(c).trim()));
+  return `# ${base(sortie.nomSource)}\n\n` + tableauMd(lignes);
+}
+async function convertirImage(buf, sortie) {
+  const lien = sortie.ajouter(new Uint8Array(buf), extension(sortie.nomSource), sortie.nomSource);
+  return `# ${base(sortie.nomSource)}\n\n![${base(sortie.nomSource)}](${lien})`;
+}
+
+const CONVERTISSEURS = {
+  docx: convertirWord, docm: convertirWord,
+  xlsx: convertirExcel, xlsm: convertirExcel, xls: convertirExcel, ods: convertirExcel,
+  pptx: convertirPowerPoint, pptm: convertirPowerPoint,
+  pdf: convertirPdf, eml: convertirEml, msg: convertirMsg,
+  html: convertirHtml, htm: convertirHtml, txt: convertirTexte, md: convertirTexte, csv: convertirCsv,
+  png: convertirImage, jpg: convertirImage, jpeg: convertirImage, gif: convertirImage, webp: convertirImage,
+};
+const ANCIENS = { doc: "Word (.docx)", ppt: "PowerPoint (.pptx)", rtf: "Word (.docx)" };
+
+async function convertirFichier(fichier) {
+  const ext = extension(fichier.name);
+  if (ANCIENS[ext]) throw new Error(`ancien format : ouvrez-le dans Office et réenregistrez-le en ${ANCIENS[ext]}.`);
+  const conv = CONVERTISSEURS[ext];
+  if (!conv) throw new Error(`format .${ext || "?"} non pris en charge.`);
+  const sortie = new Sortie(fichier.name);
+  const md = nettoyer(await conv(await fichier.arrayBuffer(), sortie));
+  return { sortie, md };
+}
+
+/* ========================================================================
+   Interface
+   ======================================================================== */
+
+const $ = s => document.querySelector(s);
+const resultats = [];
+const sansImages = () => $("#sans-images").checked;
+
+function texteFinal(r) {
+  if (!sansImages()) return r.md;
+  return nettoyer(r.md
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, (m, alt) => alt ? `[Image : ${alt}]` : "")
+    .replace(/^- \[([^\]]+)\]\([^)]*_fichiers\/[^)]*\)/gm, "- $1"));
+}
+function tokens(texte) { return Math.round(texte.length / 3.5); }
+function formatNombre(n) { return n.toLocaleString("fr-FR"); }
+function avecImages(r) { return !sansImages() && r.sortie.fichiers.size > 0; }
+
+function telecharger(blob, nom) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = nom;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+async function telechargerUn(r) {
+  if (!avecImages(r)) return telecharger(new Blob([texteFinal(r)], { type: "text/markdown;charset=utf-8" }), r.sortie.nomMd);
+  const zip = new JSZip();
+  zip.file(r.sortie.nomMd, texteFinal(r));
+  for (const [chemin, octets] of r.sortie.fichiers) zip.file(chemin, octets);
+  telecharger(await zip.generateAsync({ type: "blob" }), base(r.sortie.nomMd) + ".zip");
+}
+async function telechargerTout() {
+  const ok = resultats.filter(r => r.md);
+  if (ok.length === 1) return telechargerUn(ok[0]);
+  const zip = new JSZip();
+  const noms = new Set();
+  for (const r of ok) {
+    let nom = r.sortie.nomMd, n = 2;
+    while (noms.has(nom)) nom = `${base(r.sortie.nomMd)} (${n++}).md`;
+    noms.add(nom);
+    zip.file(nom, texteFinal(r));
+    if (!sansImages()) for (const [chemin, octets] of r.sortie.fichiers) zip.file(chemin, octets);
+  }
+  telecharger(await zip.generateAsync({ type: "blob" }), "documents_markdown.zip");
+}
+async function copier(texte, bouton) {
+  try { await navigator.clipboard.writeText(texte); }
+  catch {
+    const t = document.createElement("textarea"); t.value = texte; document.body.appendChild(t);
+    t.select(); document.execCommand("copy"); t.remove();
+  }
+  const ancien = bouton.textContent; bouton.textContent = "Copié ✓";
+  setTimeout(() => (bouton.textContent = ancien), 1500);
+}
+
+function majTotaux() {
+  const ok = resultats.filter(r => r.md);
+  $("#barre-globale").classList.toggle("visible", resultats.length > 0);
+  const total = ok.reduce((s, r) => s + tokens(texteFinal(r)), 0);
+  $("#total").textContent = `${ok.length} document(s) converti(s) · environ ${formatNombre(total)} tokens au total`;
+  for (const r of ok) r.majInfos();
+}
+
+function carte(fichier) {
+  const div = document.createElement("div");
+  div.className = "fichier";
+  div.innerHTML = `<div class="ligne"><span class="nom"></span><span class="infos">Conversion…</span>
+    <span class="actions" hidden><button data-a="voir">Aperçu</button><button data-a="copier">Copier</button>
+    <button data-a="dl" class="principal">Télécharger</button></span></div>`;
+  div.querySelector(".nom").textContent = fichier.name;
+  $("#resultats").appendChild(div);
+  return div;
+}
+
+async function traiter(fichiers) {
+  for (const fichier of fichiers) {
+    const div = carte(fichier);
+    const infos = div.querySelector(".infos");
+    const r = { div };
+    resultats.push(r);
+    majTotaux();
+    try {
+      Object.assign(r, await convertirFichier(fichier));
+      r.majInfos = () => {
+        const images = r.sortie.fichiers.size;
+        infos.innerHTML = "";
+        const s = document.createElement("span");
+        s.className = "etat-ok";
+        s.textContent = `≈ ${formatNombre(tokens(texteFinal(r)))} tokens` +
+          (images && !sansImages() ? ` · ${images} fichier(s) joint(s)` : "");
+        infos.appendChild(s);
+        div.querySelector('[data-a="dl"]').textContent = avecImages(r) ? "Télécharger (.zip)" : "Télécharger (.md)";
+        const pre = div.querySelector("pre");
+        if (pre) pre.textContent = texteFinal(r);
+      };
+      div.querySelector(".actions").hidden = false;
+      div.querySelector('[data-a="voir"]').onclick = () => {
+        let pre = div.querySelector("pre");
+        if (pre) { pre.remove(); return; }
+        pre = document.createElement("pre"); pre.className = "apercu"; pre.textContent = texteFinal(r);
+        div.appendChild(pre);
+      };
+      div.querySelector('[data-a="copier"]').onclick = e => copier(texteFinal(r), e.target);
+      div.querySelector('[data-a="dl"]').onclick = () => telechargerUn(r);
+    } catch (e) {
+      console.error(e);
+      infos.innerHTML = "";
+      const s = document.createElement("span"); s.className = "etat-erreur";
+      s.textContent = "Erreur : " + (e.message || e);
+      infos.appendChild(s);
+    }
+    majTotaux();
+  }
+}
+
+const zone = $("#zone"), choix = $("#choix");
+zone.onclick = () => choix.click();
+zone.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choix.click(); } };
+choix.onchange = () => { traiter(Array.from(choix.files)); choix.value = ""; };
+for (const ev of ["dragenter", "dragover"]) document.addEventListener(ev, e => { e.preventDefault(); zone.classList.add("survol"); });
+for (const ev of ["dragleave", "drop"]) document.addEventListener(ev, e => { e.preventDefault(); if (ev === "drop" || !e.relatedTarget) zone.classList.remove("survol"); });
+document.addEventListener("drop", e => traiter(Array.from(e.dataTransfer.files)));
+$("#sans-images").onchange = majTotaux;
+$("#tout-telecharger").onclick = telechargerTout;
+$("#tout-copier").onclick = e => copier(resultats.filter(r => r.md).map(texteFinal).join("\n\n---\n\n"), e.target);
+$("#vider").onclick = () => { resultats.length = 0; $("#resultats").innerHTML = ""; majTotaux(); };
+</script>
+</body>
+</html>

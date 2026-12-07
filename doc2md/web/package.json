@@ -1,0 +1,26 @@
+{
+  "name": "doc2md-web",
+  "private": true,
+  "description": "Doc2MD en page HTML autonome",
+  "scripts": {
+    "construire": "esbuild entree.js --bundle --minify --format=iife --platform=browser --inject:./shim.js --alias:stream=stream-browserify --define:global=window --outfile=paquet.js && python3 construire.py"
+  },
+  "devDependencies": {
+    "@kenjiuno/decompressrtf": "*",
+    "@kenjiuno/msgreader": "*",
+    "buffer": "*",
+    "esbuild": "*",
+    "events": "*",
+    "iconv-lite": "*",
+    "jszip": "*",
+    "mammoth": "*",
+    "pdfjs-dist": "3.11.174",
+    "postal-mime": "*",
+    "rtf-stream-parser": "*",
+    "stream-browserify": "*",
+    "string_decoder": "*",
+    "turndown": "*",
+    "util": "*",
+    "xlsx": "*"
+  }
+}

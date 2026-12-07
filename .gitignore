@@ -4,3 +4,5 @@ __pycache__/
 doc2md/build/
 doc2md/dist/
 *.spec
+doc2md/web/node_modules/
+doc2md/web/paquet.js

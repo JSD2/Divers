@@ -26,7 +26,22 @@ Rapport_fichiers/
 
 Les images sont liées par un chemin relatif : gardez le dossier `_fichiers` à côté du `.md`.
 
-## Installation
+## Version navigateur : `Doc2MD.html` (rien à installer)
+
+Si vous ne pouvez pas installer d'application (ordinateur professionnel verrouillé, par exemple),
+utilisez le fichier **`Doc2MD.html`** : un double-clic l'ouvre dans votre navigateur (Safari, Chrome, Edge, Firefox).
+La conversion se fait entièrement dans le navigateur, sans connexion : aucun fichier n'est envoyé nulle part.
+
+- Déposez vos fichiers sur la page, ou cliquez pour les choisir.
+- Pour chaque document : aperçu, copie dans le presse-papiers, téléchargement du `.md`
+  (ou d'un `.zip` avec le dossier d'images), et une estimation du nombre de tokens.
+- La case « Texte seul, sans images » produit le fichier le plus léger pour une IA.
+- Formats : Word, Excel (y compris `.xls`), PowerPoint, PDF, Outlook `.msg` et `.eml`, HTML, TXT, CSV, images.
+  Les pièces jointes des mails sont converties dans le même `.md`.
+
+Pour la reconstruire après une modification de `web/source.html` : `cd web && npm install && npm run construire`.
+
+## Installation de l'application
 
 ### Le plus simple : l'application toute faite
 
