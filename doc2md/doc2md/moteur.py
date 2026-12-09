@@ -155,12 +155,23 @@ def estimer(source: Path | str, chemin_md: Path | str) -> dict:
     import re
 
     md = Path(chemin_md).read_text(encoding="utf-8")
-    resultat = {"tokens": tokens(md), "origine": None, "gain": None, "pourcent": None}
-    if Path(source).suffix.lower() == ".pdf":
+    resultat = {"tokens": tokens(md), "origine": None, "gain": None, "pourcent": None, "libelle": None}
+    ext = Path(source).suffix.lower()
+    pages = 0
+    if ext == ".pdf":
         import pymupdf
 
         with pymupdf.open(source) as doc:
             pages = doc.page_count
+        resultat["libelle"] = "PDF d'origine"
+    elif ext in (".pptx", ".pptm"):
+        # Coût si la présentation était envoyée en PDF (diapositives visibles uniquement).
+        # Envoyée telle quelle en .pptx, Claude n'en lit que le texte.
+        from pptx import Presentation
+
+        pages = sum(1 for d in Presentation(source).slides if d._element.get("show") != "0")
+        resultat["libelle"] = "en PDF"
+    if pages:
         texte = tokens(re.sub(r"!\[[^\]]*\]\([^)]*\)", "", md))
         origine = texte + pages * TOKENS_IMAGE_PAR_PAGE
         gain = max(0, origine - resultat["tokens"])
@@ -175,5 +186,5 @@ def nombre(n: int) -> str:
 def resume_estimation(e: dict) -> str:
     texte = f"≈ {nombre(e['tokens'])} tokens"
     if e["origine"]:
-        texte += f" · PDF d'origine ≈ {nombre(e['origine'])} · économie ≈ {nombre(e['gain'])} ({e['pourcent']} %)"
+        texte += f" · {e['libelle']} ≈ {nombre(e['origine'])} · économie ≈ {nombre(e['gain'])} ({e['pourcent']} %)"
     return texte

@@ -31,7 +31,7 @@ def ligne_de_commande(arguments):
             erreurs += 1
             print(f"ERREUR  {f.name} : {e}", file=sys.stderr)
     if gain_total:
-        print(f"Économie estimée sur les PDF : {nombre(gain_total)} tokens")
+        print(f"Économie estimée : {nombre(gain_total)} tokens")
     return 1 if erreurs else 0
 
 

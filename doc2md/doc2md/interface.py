@@ -203,7 +203,7 @@ class Application:
                 self.file_messages.put(("erreur", f"✗ {f.name} : {e}", None))
         fin = f"Terminé : {reussis}/{len(fichiers)} fichier(s) converti(s), ≈ {nombre(total)} tokens au total."
         if gain:
-            fin += f" Économie estimée sur les PDF : ≈ {nombre(gain)} tokens."
+            fin += f" Économie estimée : ≈ {nombre(gain)} tokens."
         self.file_messages.put(("fin", fin, None))
 
     def lire_messages(self):

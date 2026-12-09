@@ -86,7 +86,8 @@
   <footer>
     <p>Avec images, chaque document est téléchargé en .zip : le fichier .md et son dossier d'images. Gardez-les ensemble.</p>
     <p>Le nombre de tokens est une estimation calculée sur place, sans rien envoyer (environ 1 token pour 3,5 caractères en français).
-      L'économie n'est indiquée que pour les PDF : Claude lit chaque page d'un PDF à la fois comme texte et comme image (environ 1 600 tokens de plus par page).
+      L'économie est indiquée pour les PDF, et pour les présentations PowerPoint si on les envoyait en PDF : Claude lit chaque page d'un PDF à la fois comme texte et comme image (environ 1 600 tokens de plus par page).
+      Une présentation envoyée telle quelle en .pptx n'est lue que pour son texte.
       Pour Word, Excel et les mails, Claude n'en lit que le texte : le gain est plus modeste.</p>
     <p>Anciens formats .doc et .ppt : réenregistrez-les en .docx ou .pptx depuis Office. Un PDF scanné ne donne que l'image des pages, sans le texte.</p>
   </footer>
@@ -642,6 +643,8 @@ async function convertirPowerPoint(buf, sortie) {
     if (!zip.file(chemin)) continue;
     const doc = xml(await zip.file(chemin).async("string"));
     if (doc.documentElement.getAttribute("show") === "0") continue; // diapositive masquée
+    sortie.pages = (sortie.pages || 0) + 1;
+    sortie.libelle = "en PDF";
     const rels = await relations(zip, chemin);
     const blocs = [];
     const arbre = descendants(doc, "spTree")[0];
@@ -771,6 +774,7 @@ async function convertirPdf(buf, sortie) {
     for (const lien of p.images) parties.push(`![](${lien})`);
   });
   sortie.pages = pdf.numPages;
+  sortie.libelle = "PDF d'origine";
   if (!pages.some(p => p.lignes.length)) parties.unshift("_Ce PDF ne contient pas de texte (document scanné ?) : seules les images des pages sont reprises._");
   return parties.join("\n\n");
 }
@@ -980,7 +984,7 @@ function majTotaux() {
   const total = ok.reduce((s, r) => s + tokens(texteFinal(r)), 0);
   const gain = ok.reduce((s, r) => s + (economie(r)?.gain || 0), 0);
   $("#total").textContent = `${ok.length} document(s) converti(s) · environ ${formatNombre(total)} tokens au total` +
-    (gain ? ` · économie estimée sur les PDF : ${formatNombre(gain)} tokens` : "");
+    (gain ? ` · économie estimée : ${formatNombre(gain)} tokens` : "");
   for (const r of ok) r.majInfos();
 }
 
@@ -1016,8 +1020,10 @@ async function traiter(fichiers) {
         if (e) {
           const g = document.createElement("span");
           g.className = "gain";
-          g.textContent = ` · PDF d'origine ≈ ${formatNombre(e.origine)} · économie ≈ ${formatNombre(e.gain)} (${e.pourcent} %)`;
-          g.title = `Estimation : ${r.sortie.pages} page(s) lue(s) aussi comme images par Claude, environ ${TOKENS_IMAGE_PAR_PAGE} tokens chacune.`;
+          g.textContent = ` · ${r.sortie.libelle} ≈ ${formatNombre(e.origine)} · économie ≈ ${formatNombre(e.gain)} (${e.pourcent} %)`;
+          g.title = r.sortie.libelle === "en PDF"
+            ? `Estimation si la présentation est envoyée en PDF : ${r.sortie.pages} diapositive(s) lue(s) aussi comme images par Claude, environ ${TOKENS_IMAGE_PAR_PAGE} tokens chacune. Envoyée telle quelle en .pptx, Claude n'en lit que le texte.`
+            : `Estimation : ${r.sortie.pages} page(s) lue(s) aussi comme images par Claude, environ ${TOKENS_IMAGE_PAR_PAGE} tokens chacune.`;
           infos.appendChild(g);
         }
         div.querySelector('[data-a="dl"]').textContent = avecImages(r) ? "Télécharger (.zip)" : "Télécharger (.md)";
