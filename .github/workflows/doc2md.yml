@@ -62,6 +62,14 @@ jobs:
           echo "Bonjour" > essai.txt
           ./dist/Doc2MD.app/Contents/MacOS/Doc2MD --cli essai.txt
           test -f essai.md
+          # Préparer pour Claude : journal et PDF
+          for i in $(seq 1 50); do echo "2027-01-12 10:00:$i INFO message $i"; done > essai.log
+          echo "2027-01-12 10:01:00 ERROR panne" >> essai.log
+          ./dist/Doc2MD.app/Contents/MacOS/Doc2MD --claude essai.log | tee sortie.txt
+          grep -q "▶ l.51" sortie.txt
+          python -c "import pymupdf; d=pymupdf.open(); p=d.new_page(); p.insert_text((72,72),'Anomalie ANO-12 ouverte'); d.save('essai.pdf')"
+          ./dist/Doc2MD.app/Contents/MacOS/Doc2MD --claude essai.pdf --pages ANO-12 | tee sortie.txt
+          grep -q "ANO-12" sortie.txt
 
       - name: Archive (Windows)
         if: runner.os == 'Windows'

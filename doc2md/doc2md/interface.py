@@ -41,18 +41,14 @@ def ouvrir(chemin: Path):
 
 
 class Application:
-    def __init__(self, racine: tk.Tk, fichiers_initiaux=()):
+    def __init__(self, racine: tk.Tk, fichiers_initiaux=(), parent=None):
         self.racine = racine
         self.fichiers: list[Path] = []
         self.file_messages: queue.Queue = queue.Queue()
         self.dernier_dossier: Path | None = None
         self.en_cours = False
 
-        racine.title("Doc2MD : convertir en Markdown")
-        racine.geometry("760x600")
-        racine.minsize(620, 480)
-
-        cadre = ttk.Frame(racine, padding=12)
+        cadre = ttk.Frame(parent or racine, padding=12)
         cadre.pack(fill="both", expand=True)
 
         ttk.Label(cadre, text="Doc2MD", font=("", 18, "bold")).pack(anchor="w")
@@ -229,6 +225,20 @@ class Application:
 
 
 def lancer(fichiers_initiaux=()):
+    from .interface_claude import OngletClaude
+
     racine = TkinterDnD.Tk() if TkinterDnD else tk.Tk()
-    Application(racine, fichiers_initiaux)
+    racine.title("Doc2MD")
+    racine.geometry("800x720")
+    racine.minsize(640, 560)
+    onglets = ttk.Notebook(racine)
+    onglets.pack(fill="both", expand=True, padx=6, pady=6)
+    claude = ttk.Frame(onglets)
+    markdown = ttk.Frame(onglets)
+    onglets.add(claude, text="Préparer pour Claude")
+    onglets.add(markdown, text="Convertir en Markdown")
+    onglet = OngletClaude(racine, claude, DND_FILES if TkinterDnD else None)
+    Application(racine, parent=markdown)
+    if fichiers_initiaux:  # fichiers ouverts avec l'application : préparés pour Claude
+        onglet.deposer(fichiers_initiaux)
     racine.mainloop()
