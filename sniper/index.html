@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Affût, tir et chasse</title>
+<meta name="claude:search" content="Jeu 3D en vue subjective de tir de précision et de chasse. On choisit une mission de sniper, une sortie de chasse ou un stand de tir, puis on vise à la lunette en tenant compte de la distance, du vent et de la respiration. Paysages d'automne, de montagne et de neige, cerfs, sangliers et chamois. Aussi appelé sniper simulator, jeu de chasse, hunting game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=Saira:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--fond:#14231d;--fond2:#20352c;--encre:#f5f4ee;--doux:#b9c7bd;--vif:#ff5a1f;--mal:#ff8d78}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--fond);color:var(--encre);font:16px/1.45 Saira,"Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}#viseur,#hud,#choc{pointer-events:none}
+h1,h2,strong,b,.num{font-family:"Saira Condensed","Arial Narrow",sans-serif}h1,h2{margin:0;font-weight:700;line-height:1.02;font-size:clamp(34px,5vw,52px)}h2{font-size:36px}p{margin:0}
+button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:var(--fond2);border-radius:4px;min-height:44px;padding:8px 14px;text-align:left}button:hover{background:#2b463b}button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button[aria-pressed=true]{background:var(--encre);color:var(--fond)}.go{background:var(--vif);color:#1a0b04;font:700 22px/1 "Saira Condensed","Arial Narrow",sans-serif;text-align:center;min-height:54px}.go:hover{background:#ff7441}
+.panneau{position:fixed;z-index:5;background:#14231dfe;overflow-y:auto;padding:max(24px,env(safe-area-inset-top)) 28px max(24px,env(safe-area-inset-bottom)) max(28px,env(safe-area-inset-left));display:grid;gap:16px;align-content:start}
+#menu{inset:0 auto 0 0;width:min(440px,52vw)}.rang{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}.rang button{text-align:center;font-weight:600}
+#missions,#armes{display:grid;gap:4px}#missions button{display:grid;grid-template-columns:1fr auto;column-gap:10px}#missions strong{font-size:21px;line-height:1.15}#missions em{font-style:normal;font-weight:600;font-size:14px}#missions span,#armes span{grid-column:1/-1;font-size:14px;opacity:.8;line-height:1.3}
+#armes{grid-template-columns:1fr 1fr}#armes strong{display:block;font-size:18px}.doux{color:var(--doux);font-size:15px}.ligne{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.ligne label{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}input[type=range]{accent-color:var(--vif);width:130px;height:44px}input[type=checkbox]{accent-color:var(--vif);width:22px;height:22px}
+#pause,#fin,#aide{inset:0;margin:auto;width:min(560px,100%);height:fit-content;max-height:100%}#pause button{text-align:center}#attente{inset:0;place-content:center;justify-items:center;text-align:center}
+#fin dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0}#fin dl div{background:var(--fond2);padding:10px 12px;border-radius:4px}#fin dt{font-size:14px;color:var(--doux)}#fin dd{margin:0;font:700 28px/1.1 "Saira Condensed","Arial Narrow",sans-serif}#finListe{list-style:none;margin:0;padding:0;max-height:32vh;overflow:auto}#finListe li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #35493f}#finListe small{display:block;color:var(--doux);font-size:14px}#finListe b{font-size:22px}.mal{color:var(--mal)!important}
+#aide dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:15px}#aide dt{font-weight:600;color:#fff}#aide dd{margin:0;color:var(--doux)}
+#hud{position:fixed;inset:0;z-index:2;text-shadow:0 0 3px #000c,0 1px 8px #0009;display:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}[data-etat=jeu] #hud,[data-etat=pause] #hud{display:block}#hud>div,#hud>p,#hud>ul{position:absolute}
+#buts{list-style:none;margin:0;padding:0;left:18px;top:14px;font-weight:600;max-width:34vw}#buts .ok{opacity:.6;text-decoration:line-through}#points{left:18px;bottom:16px;display:none}
+#coinVent{right:18px;top:12px;display:flex;gap:8px;align-items:center;font-weight:600}#fleche{width:26px;height:26px}#alerte{right:18px;top:44px;color:#ffc2a8;font-weight:600;text-align:right;max-width:34vw}
+#coinCorps{left:18px;bottom:16px;width:150px}.jauge{height:5px;background:#fff4;border-radius:3px;margin-top:6px;overflow:hidden}.jauge i{display:block;height:100%;background:#fff}.jauge.bas i{background:var(--vif)}#vie{background:#ff8d78!important}
+#coinArme{right:18px;bottom:12px;text-align:right}#coinArme b{font-size:42px;line-height:1}#coinArme span{font-size:15px}
+#centre{left:50%;top:54px;transform:translateX(-50%);text-align:center;width:min(560px,60vw)}#mesure{font:600 20px/1.3 "Saira Condensed","Arial Narrow",sans-serif}#ident{font-weight:600}
+#message{left:50%;bottom:9%;transform:translateX(-50%);background:#14231de6;padding:9px 16px;border-radius:4px;opacity:0;transition:opacity .2s;max-width:min(620px,86vw);text-align:center;text-shadow:none}#message.on{opacity:1}
+#table{left:18px;top:96px;background:#f2f1ea;color:#17211c;text-shadow:none;padding:10px 12px;border-radius:3px;font-size:14px}#table table{border-collapse:collapse;font-variant-numeric:tabular-nums}#table th,#table td{padding:2px 8px;text-align:right}#table td{border-top:1px solid #0002}
+#choc{position:fixed;inset:0;z-index:3;opacity:0;box-shadow:inset 0 0 160px 50px #8d1a10}
+#tactile{display:none;z-index:4}@media(pointer:coarse){[data-etat=jeu] #tactile{display:block}#coinArme{right:auto!important;left:18px;bottom:62px!important;text-align:left!important}#coinArme b{font-size:28px}#arme{display:none}#message{bottom:auto;top:84px;max-width:min(400px,46vw);font-size:14px}}@media(pointer:coarse) and (max-width:720px){#message{top:136px;max-width:88vw;width:88vw}}
+#tactile button{position:fixed;width:58px;height:58px;padding:0;border-radius:50%;background:#14231db0;border:1.5px solid #fff9;text-align:center;font:600 14px/1 "Saira Condensed","Arial Narrow",sans-serif;touch-action:none}
+#tactile #tTir{right:22px;bottom:92px;width:84px;height:84px;background:var(--vif);color:#1a0b04;border:0;font-size:20px;font-weight:700}#tLunette{right:118px;bottom:112px}#tSouffle{right:104px;bottom:40px}#tJumelles{right:22px;bottom:192px}#tRange{right:92px;bottom:182px}#tPlus{right:22px;bottom:262px;width:48px!important;height:48px!important}#tMoins{right:80px;bottom:252px;width:48px!important;height:48px!important}#tCharge{right:32px;bottom:22px}#tPose{left:18px;bottom:130px}#tPause{right:18px;top:78px;width:48px!important;height:48px!important}
+.go{position:sticky;bottom:0;z-index:1}@media(max-height:480px){#menu{gap:10px;padding-top:14px}#tJumelles{right:190px;bottom:112px}#tRange{right:176px;bottom:40px}#tPlus{right:24px;bottom:190px}#tMoins{right:84px;bottom:182px}}
+@media(max-width:720px){#menu{inset:auto 0 0 0;width:100%;height:66%;padding-top:20px;gap:12px}h1{font-size:34px}#fin dl{grid-template-columns:1fr 1fr}#centre{top:76px;width:88vw}}
+@media(max-width:400px){.panneau{padding-left:16px;padding-right:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-etat="attente">
+<canvas id="vue"></canvas><canvas id="viseur"></canvas>
+<div id="hud">
+  <ul id="buts"></ul>
+  <div id="coinVent"><svg id="fleche" viewBox="0 0 26 26" aria-hidden="true"><path d="M13 2l7 12h-5v10h-4V14H6z" fill="#fff"/></svg><span>Vent <span id="vent"></span></span></div>
+  <p id="alerte"></p>
+  <div id="centre"><div id="mesure"></div><div id="ident"></div></div>
+  <div id="table" hidden><b>Réglage 100 m</b><table><thead><tr><th>m</th><th>Hausse</th><th>Vent 4 m/s</th><th>Vol s</th></tr></thead><tbody id="tableCorps"></tbody></table></div>
+  <div id="coinCorps"><span id="posture"></span><div class="jauge" title="Souffle"><i id="souffle"></i></div><div class="jauge" title="Santé"><i id="vie"></i></div></div>
+  <div id="coinArme"><span id="charge"></span><div><b id="balles"></b> / <span id="reserve"></span></div><span id="arme"></span><br><span id="points" class="num"></span></div>
+  <p id="message" role="status"></p>
+</div>
+<div id="choc"></div>
+<div id="tactile"><button id="tTir">Tir</button><button id="tLunette">Lunette</button><button id="tSouffle">Souffle</button><button id="tJumelles">Jumelles</button><button id="tRange">Distance</button><button id="tPlus" aria-label="Grossir">+</button><button id="tMoins" aria-label="Réduire">−</button><button id="tCharge">Charger</button><button id="tPose">Posture</button><button id="tPause">Pause</button></div>
+
+<section id="menu" class="panneau" hidden>
+  <div><h1>Affût</h1><p id="intro" class="doux"></p></div>
+  <div class="rang" id="modes"><button data-m="sniper">Sniper</button><button data-m="chasse">Chasse</button><button data-m="stand">Stand de tir</button></div>
+  <div id="missions"></div><p id="brief"></p>
+  <button id="jouer" class="go">Partir</button>
+  <div id="armes"></div>
+  <div class="rang" id="niveaux"><button data-n="assiste">Assisté</button><button data-n="realiste">Réaliste</button></div><p id="niveauTexte" class="doux"></p>
+  <div class="ligne"><label><input type="checkbox" id="ralenti">Ralenti sur la balle</label><label>Son<input type="range" id="volume" min="0" max="1" step=".05"></label><button id="aideMenu">Commandes</button></div>
+</section>
+<section id="pause" class="panneau" hidden><h2>Pause</h2><button id="reprendre" class="go">Reprendre</button><button id="aidePause">Commandes</button><button id="recommencer">Recommencer</button><button id="quitter">Terminer la sortie</button><div class="ligne"><label>Sensibilité<input type="range" id="sens" min=".3" max="2.5" step=".1"></label><label>Son<input type="range" id="volume2" min="0" max="1" step=".05"></label></div></section>
+<section id="fin" class="panneau" hidden><h2 id="finTitre"></h2><p id="finTexte"></p><dl><div><dt>Score</dt><dd id="finScore"></dd></div><div><dt>Record</dt><dd id="finRecord"></dd></div><div><dt>Tirs</dt><dd id="finTirs"></dd></div><div><dt>Précision</dt><dd id="finPrec"></dd></div></dl><ul id="finListe"></ul><button id="rejouer" class="go">Rejouer</button><button id="retourMenu" style="text-align:center">Menu</button></section>
+<section id="aide" class="panneau" hidden><h2>Commandes</h2><dl>
+  <dt>Souris</dt><dd>Regarder. Clic gauche : tirer. Clic droit : lunette. Molette : grossissement</dd>
+  <dt>ZQSD (ou WASD)</dt><dd>Se déplacer. Maj : courir, ou bloquer sa respiration à la lunette</dd>
+  <dt>C, X</dt><dd>S’accroupir, se coucher : bien plus stable, bien moins visible</dd>
+  <dt>B</dt><dd>Jumelles : identifier l’espèce ou la personne</dd>
+  <dt>E ou Espace</dt><dd>Télémètre. En mode assisté, visez ensuite avec le cercle orange</dd>
+  <dt>Flèches</dt><dd>Tourelles : hausse et dérive par 0,1 mrad. G : remise à zéro</dd>
+  <dt>T, R, P</dt><dd>Table balistique, recharger, pause</dd>
+  <dt>À la chasse</dt><dd>Gardez le vent de face : l’odeur trahit plus loin que le bruit. Visez juste derrière l’épaule</dd>
+</dl><button id="aideRetour" class="go">Retour</button></section>
+<section id="attente" class="panneau"><h2 id="attenteNom">Affût</h2><p class="doux">Le paysage se construit…</p></section>
+<script src="three.min.js"></script><script src="world.js"></script><script src="creatures.js"></script><script src="audio.js"></script><script src="missions.js"></script><script src="game.js"></script>
+</body>
+</html>
