@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Grand Versant</title>
+<meta name="claude:search" content="Jeu de snowboard en 3D dans le navigateur, en français. On descend une piste de montagne enneigée en inclinant son téléphone, ou au doigt et au clavier : virages, tremplins, figures, portes de slalom, course chronométrée ou freeride. Sapins, télésiège, mer de nuages, trois météos. Snowboard game, ski simulator, tilt control.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#c3d8ec">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ink:#10222e;--pap:#f7fafc;--or:#d9480f;--in:env(safe-area-inset-left,0px);--bot:env(safe-area-inset-bottom,0px);--top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#c3d8ec;color:var(--ink);font:500 16px/1.45 Barlow,system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+h1,h2,.n{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1;margin:0;font-variant-numeric:tabular-nums}
+button{font:600 16px Barlow,system-ui,sans-serif;color:var(--ink);background:#e3ebf1;border:0;border-radius:8px;min-height:46px;padding:0 16px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid #1459b8;outline-offset:2px}
+.go{background:var(--or);color:#fff;font-size:19px;min-height:56px;width:100%}
+.go:disabled{opacity:.75}
+.pan{position:fixed;display:none;background:var(--pap);z-index:3;padding:22px;border-radius:14px;width:min(400px,calc(100% - 32px));max-height:calc(100% - 24px);overflow:auto}
+[data-e=menu] #menu,[data-e=pause] #pause,[data-e=fin] #fin{display:grid;gap:14px}
+#menu{left:calc(5vw + var(--in));top:50%;transform:translateY(-50%)}
+#pause,#fin{left:50%;top:50%;transform:translate(-50%,-50%)}
+h1{font-size:46px}h2{font-size:34px}
+p{margin:0}.s{font-size:15px;color:#3d5260}
+.seg{display:flex;gap:6px}.seg button{flex:1;padding:0 6px;font-size:15px}.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+#charge{position:fixed;inset:0;display:none;place-content:center;text-align:center;background:#c3d8ec;z-index:5;gap:8px;padding:20px}[data-e=charge] #charge{display:grid}
+#hud{display:none;position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 1px 5px rgba(10,30,50,.65);z-index:2}
+[data-e=jeu] #hud,[data-e=pause] #hud{display:block}
+#hud>*{position:absolute}
+#g{left:calc(18px + var(--in));top:calc(14px + var(--top))}#g .n{font-size:34px}
+#v{left:calc(18px + var(--in));bottom:calc(16px + var(--bot))}#v .n{font-size:76px;display:block;line-height:.85}
+#b{right:calc(14px + env(safe-area-inset-right,0px));top:calc(14px + var(--top));display:flex;gap:8px;pointer-events:auto}
+#b button{background:rgba(16,34,46,.55);color:#fff;text-shadow:none}
+#msg{left:0;right:0;top:21%;text-align:center;font-size:36px;padding:0 16px;opacity:0}#msg.on{opacity:1;animation:pop .22s ease-out}
+@keyframes pop{from{transform:scale(.8)}}
+#barre{left:0;right:0;top:0;height:4px;background:rgba(255,255,255,.3)}#prog{height:100%;background:var(--or);transform-origin:0 0;transform:scaleX(0)}
+#saut{display:none;right:calc(22px + env(safe-area-inset-right,0px));bottom:calc(26px + var(--bot));width:92px;height:92px;border-radius:50%;background:rgba(16,34,46,.55);color:#fff;pointer-events:auto;touch-action:none}
+[data-m=touch] #saut{display:block}
+#aide{left:16px;right:16px;bottom:calc(130px + var(--bot));background:rgba(16,34,46,.82);text-shadow:none;border-radius:10px;padding:12px 14px;font-size:15px;max-width:460px;margin:auto}
+dl{display:grid;grid-template-columns:1fr auto;margin:0;row-gap:4px;align-items:baseline}dt{color:#3d5260}dd{margin:0;font-size:26px}
+label{display:grid;gap:4px}input[type=range]{width:100%;height:32px;accent-color:var(--or)}
+.deux{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(orientation:portrait){#menu{left:50%;top:auto;bottom:calc(16px + var(--bot));transform:translateX(-50%)}}
+@media(max-height:480px){.pan{padding:14px 18px}#menu,#pause,#fin{gap:9px!important}h1{font-size:34px}button{min-height:44px}.go{min-height:46px}#v .n{font-size:58px}#msg{top:16%}}
+@media(prefers-reduced-motion:reduce){#msg.on{animation:none}}
+</style>
+</head>
+<body data-e="charge">
+<div id="charge"><h1>Grand Versant</h1><p id="etat">Préparation de la montagne…</p></div>
+<canvas id="c" aria-label="Piste de snowboard"></canvas>
+<div id="hud">
+  <div id="barre"><div id="prog"></div></div>
+  <div id="g"><div class="n" id="chr">0:00,0</div><div><span id="pts">0</span> points</div><div id="alt"></div></div>
+  <div id="v"><span class="n" id="vit">0</span> km/h</div>
+  <div id="b"><button id="bVue">Vue</button><button id="bPause">Pause</button></div>
+  <div class="n" id="msg" role="status"></div>
+  <button id="saut">Saut</button>
+  <p id="aide" hidden>Capteurs de mouvement indisponibles ici. Glissez un doigt pour tourner. Pour piloter en inclinant, ouvrez la page dans Safari ou Chrome et acceptez l’accès aux mouvements.</p>
+</div>
+<section class="pan" id="menu">
+  <h1>Grand Versant</h1>
+  <p class="s">Inclinez le téléphone comme un volant pour tourner. Basculez-le vers l’avant pour accélérer, vers vous pour freiner. Touchez l’écran pour sauter.</p>
+  <div class="seg" id="mode" role="group" aria-label="Mode"><button data-v="course">Course</button><button data-v="libre">Freeride sans fin</button></div>
+  <div class="seg" id="amb" role="group" aria-label="Météo"><button data-v="beau">Grand beau</button><button data-v="couchant">Couchant</button><button data-v="neige">Neige</button></div>
+  <button class="go" id="go">Démarrer</button>
+  <p class="s"><span id="rec">2,2 km jusqu’à l’arrivée.</span> Au clavier : flèches, espace pour sauter, C pour la vue.</p>
+</section>
+<section class="pan" id="pause">
+  <h2>Pause</h2>
+  <p class="s">À la reprise, la position actuelle du téléphone devient le point neutre.</p>
+  <label for="sens">Sensibilité de l’inclinaison<input type="range" id="sens" min=".6" max="1.7" step=".05"></label>
+  <button class="go" id="rep">Reprendre</button>
+  <div class="deux"><button class="re">Recommencer</button><button class="men">Menu</button></div>
+  <button id="bSon"></button>
+</section>
+<section class="pan" id="fin">
+  <h2>Arrivée</h2><p id="rB"></p>
+  <dl><dt>Temps</dt><dd class="n" id="rT"></dd><dt>Points</dt><dd class="n" id="rP"></dd><dt>Vitesse maximale</dt><dd class="n" id="rV"></dd></dl>
+  <button class="go re">Refaire une descente</button><button class="men">Menu</button>
+</section>
+<script src="js/three.min.js"></script>
+<script src="js/monde.js"></script>
+<script src="js/rider.js"></script>
+<script src="js/jeu.js"></script>
+</body>
+</html>
