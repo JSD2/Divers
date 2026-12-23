@@ -1,12 +1,14 @@
 # Grand Versant
 
-Jeu de snowboard 3D dans le navigateur, piloté en inclinant le téléphone (ou au doigt, ou au clavier).
+Jeu de snowboard et de ski 3D dans le navigateur, piloté au doigt, en inclinant le téléphone ou au clavier.
+Trois modes : course chronométrée, freeride, et cross contre cinq adversaires avec des coups.
 Aucune installation ni compilation : servir ce dossier en HTTPS et ouvrir `index.html`.
 Les navigateurs ne donnent accès aux capteurs de mouvement qu'en HTTPS (ou sur `localhost`).
 
 - `js/monde.js` : relief, neige, forêt, montagnes, ciel, télésiège
-- `js/rider.js` : corps, articulations et planche du snowboardeur
-- `js/jeu.js` : capteurs, physique, caméra, neige projetée, son, interface
+- `js/rider.js` : corps, articulations et matériel du snowboardeur et du skieur
+- `js/jeu.js` : capteurs, physique, caméra, neige projetée, son, rendu réaliste, interface
+- `js/rivaux.js` : mode cross, adversaires, contacts et coups
 - `js/three.min.js` : three.js r160 (licence MIT)
 
 | | Téléphone incliné | Tactile | Clavier |
@@ -16,3 +18,4 @@ Les navigateurs ne donnent accès aux capteurs de mouvement qu'en HTTPS (ou sur 
 | Sauter (maintenir pour charger) | toucher l'écran | bouton Saut | espace |
 | Grab en l'air | maintenir le doigt | maintenir Saut | maintenir espace |
 | Rotation en l'air | pencher fort | glisser | flèches |
+| Frapper (cross) | bouton Coup | bouton Coup | X |

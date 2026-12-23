@@ -18,13 +18,24 @@ function noise(x, y) {
 }
 
 /* ---------- Relief ---------- */
-const pisteX = d => 45 * Math.sin(d * .0035) + 22 * Math.sin(d * .0081 + 2) - 20;
-const pisteW = d => 17 + 4 * Math.sin(d * .006);
+let CX = false; // parcours de cross : sinueux, étroit, virages relevés, bosses
+const axe = d => 45 * Math.sin(d * .0035) + 22 * Math.sin(d * .0081 + 2) - 20;
+const pisteX = d => axe(d) + (CX ? 20 * smooth(50, 170, d) * Math.sin(d * .022) : 0);
+const pisteW = d => CX ? 12 : 17 + 4 * Math.sin(d * .006);
+const liftX = d => CX ? axe(d) - 46 : axe(d) - pisteW(d) - 10.5;
+function crossH(o, d) {
+  const w = 12, a = Math.abs(o), s = Math.sin(d * .022), ext = o * Math.sign(s) / w; // côté extérieur du virage
+  let y = 2.3 * Math.abs(s) * smooth(60, 170, d) * smooth(.2, 1.05, ext) * (1 - smooth(w + 2, w + 12, a)) + .7 * Math.exp(-(((a - w - 1) / 1.6) ** 2));
+  const k = Math.floor((d - 318) / 190), q = d - 318 - k * 190; // trois bosses entre deux tremplins
+  if (k >= 0 && q < 45) y += .32 * (1 - Math.cos(q / 15 * 2 * Math.PI)) * (1 - smooth(w - 3, w, a));
+  return y;
+}
 function base(x, z) {
   const d = -z;
   let y = -d * .30 + 14 * Math.sin(d * .0045) + 5 * Math.sin(d * .013 + 1);
   const o = x - pisteX(d), u = Math.abs(o) - pisteW(d);
   y += .33 * noise(x / 30, d / 30);
+  if (CX) y += crossH(o, d);
   if (u > 0) {
     const t = smooth(0, 16, u);
     y += t * (2.6 * noise(x / 23 + 9, d / 27) + .75 * noise(x / 8, d / 9 + 40) + .8);
@@ -34,7 +45,7 @@ function base(x, z) {
   return y;
 }
 const KICK = { first: 240, every: 190, len: 10, half: 3.6, h: 1.75 };
-function kicker(k) { const d = KICK.first + k * KICK.every; return { d, x: pisteX(d) + (hash(k, 3) - .5) * 14 }; }
+function kicker(k) { const d = KICK.first + k * KICK.every; return { d, x: pisteX(d) + (CX ? 0 : (hash(k, 3) - .5) * 14) }; }
 function kickH(x, d) {
   const k = Math.round((d - KICK.first + KICK.len / 2) / KICK.every); if (k < 0) return 0;
   const c = kicker(k), s = (d - c.d + KICK.len) / KICK.len, w = Math.abs(x - c.x);
@@ -85,10 +96,12 @@ const AMBIANCES = {
   neige:    { sun: [-.4, .8, -.3], sunC: 0xe8eef6, sunI: .9, sky: 0xdfe7f0, gnd: 0xc3ccd6, hemi: 2.0, haze: 0xcfd8e1, zen: 0xaab8c6, fog: .0062, cloud: 1, exp: .95, snow: 1 }
 };
 
+let GRAIN = { value: null }; // partagé avec le tissu des vêtements
 class Monde {
   constructor(scene, renderer) {
     this.scene = scene; this.renderer = renderer;
     this.U = { t: { value: 0 }, grain: { value: grainTexture() }, sunDir: { value: new V3() }, sunC: { value: new THREE.Color() }, haze: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, cloud: { value: 0 } };
+    GRAIN.value = this.U.grain.value;
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true;
     const s = this.sun.shadow; s.mapSize.set(2048, 2048); Object.assign(s.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 420 }); s.bias = -.0006; s.normalBias = .05; s.radius = 3;
     this.hemi = new THREE.HemisphereLight(); scene.add(this.sun, this.sun.target, this.hemi);
@@ -98,6 +111,10 @@ class Monde {
     this.ambiance('beau');
   }
 
+  parcours(cx) { // change de tracé : tout le relief est refait
+    if (cx === CX) return; CX = cx; KICK.half = cx ? 8.5 : 3.6;
+    for (const c of this.chunks.values()) { c.mesh.visible = false; this.free.push(c); } this.chunks.clear(); this.pyl.clear(); this.lastFill.x = 1e9; for (const K of this.kicks) K.k = -1;
+  }
   ambiance(name) {
     const A = this.A = AMBIANCES[name], U = this.U;
     U.sunDir.value.set(...A.sun).normalize(); U.sunC.value.set(A.sunC); U.haze.value.set(A.haze); U.zen.value.set(A.zen); U.cloud.value = A.cloud;
@@ -191,7 +208,12 @@ class Monde {
           q.x+=cos(w)*.19*aa*gEdge*worn;
           float seam=fract(vP.x/5.2+.5)-.5;gRut=exp(-seam*seam*900.)*gEdge*exp(-dist*.012);
           q.x+=sign(seam)*gRut*.35;
-          vec3 nW=normalize(vec3(q.x,0.,q.y));
+          // traces laissées par les skieurs passés avant nous
+          float old=0.;for(int i=0;i<5;i++){float f=float(i),c=(f-2.)*4.6+(2.6+f*.5)*sin(vW.z*(.047+f*.011)+f*2.1);
+            for(int j=0;j<2;j++){float T=(vP.x-c-float(j)*(.26+.05*f))/.075,g=exp(-T*T);q.x+=T*g*.55*near*gEdge;old+=g;}}
+          diffuseColor.rgb*=1.-.07*min(old,1.)*mid*gEdge;
+          // neige sculptée par le vent hors piste
+          vec2 vent=texture2D(grain,vec2(vW.x*.10+vW.z*.03,vW.z*.022)).rg-.5;q+=vent*vec2(.75,.3)*(1.-gEdge)*mid;
           normal=normalize(normal+(viewMatrix*vec4(q.x,0.,q.y,0.)).xyz);
           diffuseColor.rgb*=mix(vec3(1.),vec3(.955,.97,.99),gEdge)*(1.-.10*gRut);
           diffuseColor.rgb*=.94+.12*(texture2D(grain,vW.xz*.006).a);`)
@@ -227,13 +249,13 @@ class Monde {
       const d = (i + R()) * L, side = R() < .55 ? -1 : 1, u = 5 + Math.pow(R(), 1.35) * 150, o = side * (pisteW(d) + u), x = pisteX(d) + o, clump = noise(x / 38, d / 38);
       const keep = R(), s = .62 + R() * .75, a = R() * 6.28, tint = .8 + R() * .35;
       if (clump < -.12 + (u < 16 ? .28 : 0) || keep > .85) continue;
-      if (side < 0 && u < 17) continue;                                  // couloir du télésiège
-      if (d < 40 && u < 25) continue;
+      if (Math.abs(x - liftX(d)) < 6.5) continue;                        // couloir du télésiège
+      if (d < 40 && u < 25 || CX && u < 9) continue;
       c.trees.push({ x, z: -d, y: base(x, -d) - .25, s, a, tint });
     }
     for (let k = 0; k < 7; k++) {
       const d = (i + R()) * L, side = R() < .5 ? -1 : 1, u = 7 + R() * 70, x = pisteX(d) + side * (pisteW(d) + u), s = .5 + R() * R() * 2.4, a = R() * 6;
-      if (side < 0 && u < 17) continue;
+      if (Math.abs(x - liftX(d)) < 6.5) continue;
       c.rocks.push({ x, z: -d, y: base(x, -d) - s * .22, s, a });
     }
     return c;
@@ -268,9 +290,9 @@ class Monde {
       }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
-    const leaf = new THREE.MeshLambertMaterial({ map: branch, vertexColors: true, alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide });
+    const sway = this.U.t, leaf = new THREE.MeshLambertMaterial({ map: branch, vertexColors: true, alphaTest: .42, alphaToCoverage: true, side: THREE.DoubleSide });
     // double face : garder la même normale des deux côtés pour un éclairage doux
-    leaf.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;'); };
+    leaf.onBeforeCompile = sh => { sh.uniforms.vt = sway; sh.vertexShader = 'uniform float vt;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat ph=instanceMatrix[3].x+instanceMatrix[3].z;transformed.xz+=vec2(sin(vt*1.4+ph),cos(vt*1.1+ph))*.0035*position.y*(.4+.12*position.y);\n#endif'); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;'); };
     const trunk = new THREE.CylinderGeometry(.05, .2, H - 1, 7); trunk.translate(0, (H - 1) / 2 - .2, 0);
     const bark = new THREE.MeshLambertMaterial({ color: 0x3a2c22 });
     this.NT = 150; this.leafI = new THREE.InstancedMesh(g, leaf, this.NT); this.trunkI = new THREE.InstancedMesh(trunk, bark, this.NT);
@@ -344,7 +366,7 @@ class Monde {
     for (const m of [this.towI, this.barI, this.whI, ...this.chairI]) { m.castShadow = true; m.frustumCulled = false; this.scene.add(m); }
     this.pyl = new Map();
   }
-  pylon(i) { let p = this.pyl.get(i); if (!p) { const d = i * 72 + 20, x = pisteX(d) - pisteW(d) - 10.5; p = { x, z: -d, y: base(x, -d) }; this.pyl.set(i, p); } return p; }
+  pylon(i) { let p = this.pyl.get(i); if (!p) { const d = i * 72 + 20, x = liftX(d); p = { x, z: -d, y: base(x, -d) }; this.pyl.set(i, p); } return p; }
   cableAt(s, side, out) { const i = Math.floor(s), t = s - i, a = this.pylon(i), b = this.pylon(i + 1); return out.set(lerp(a.x, b.x, t) + side * 2.9, lerp(a.y, b.y, t) + 12 - 5.2 * t * (1 - t), lerp(a.z, b.z, t)); }
 
   /* ---------- Flocons et cristaux portés par le vent ---------- */
