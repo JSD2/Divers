@@ -6,6 +6,7 @@ Aucune installation ni compilation : servir ce dossier en HTTPS et ouvrir `index
 Les navigateurs ne donnent accès aux capteurs de mouvement qu'en HTTPS (ou sur `localhost`).
 
 - `js/monde.js` : relief, neige, forêt, montagnes, ciel, télésiège
+  (le lac gelé, au kilomètre 1, est un vrai miroir : la scène est rendue une seconde fois par une caméra symétrique)
 - `js/rider.js` : corps, articulations et matériel du snowboardeur et du skieur
 - `js/jeu.js` : capteurs, physique, caméra, neige projetée, son, rendu réaliste, interface
 - `js/rivaux.js` : mode cross, adversaires, contacts et coups
@@ -19,3 +20,4 @@ Les navigateurs ne donnent accès aux capteurs de mouvement qu'en HTTPS (ou sur 
 | Grab en l'air | maintenir le doigt | maintenir Saut | maintenir espace |
 | Rotation en l'air | pencher fort | glisser | flèches |
 | Frapper (cross) | bouton Coup | bouton Coup | X |
+| Pousser (consomme du souffle) | bouton Pousser | bouton Pousser | Maj |
