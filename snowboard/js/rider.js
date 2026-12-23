@@ -70,7 +70,7 @@ function boardGeometry(top, L = 1.56, kw = 1) { // planche avec lignes de cotes,
 }
 
 class Rider {
-  constructor(scene, { ski = false, tenue = TENUES[0], h = .0135 } = {}) {
+  constructor(scene, { ski = false, surf = false, tenue = TENUES[0], h = .0135 } = {}) {
     this.ski = ski; this.g = new THREE.Group(); scene.add(this.g); this.mats = [];
     // le buste regarde +x ; à skis on le tourne vers l'avant de la glisse
     const I = this.in = new THREE.Group(); if (ski) I.rotation.y = Math.PI / 2; this.g.add(I);
@@ -80,6 +80,7 @@ class Rider {
     this.bones = BONES.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; return b; });
     const v = k => new V3(...J0[k]), X = new V3(1, 0, 0), inv = BONES.map(([a, b]) => boneMatrix(v(a), v(b), X, new THREE.Matrix4()).invert());
     this.neige = { value: 0 }; this.pli = { value: new THREE.Vector4() }; this.hanche = { value: 0 };
+    if (surf) equipeSurf(this, I, add, mat, inv); else {
     const fin = h < .016, cloth = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, roughness: .78, envMapIntensity: .55, sheen: .45, sheenRoughness: .5, sheenColor: 0x8fa3b8 }); cloth.shadowSide = THREE.BackSide; this.mats.push(cloth);
     cloth.onBeforeCompile = sh => {
       const cu = v => ({ value: new THREE.Color(...v) }); Object.assign(sh.uniforms, { grain: GRAIN, uN: this.neige, uPli: this.pli, uHan: this.hanche, cJ: cu(tenue.jacket), cK: cu(tenue.jacket2), cP: cu(tenue.pants) });
@@ -158,7 +159,8 @@ class Rider {
 add(f, piece('sangles', pc, M), dur).position.y = .113;
     }
     }
-    this.p = {}; for (const k in J0) this.p[k] = new V3(); this.s = { c: .3, tw: .6, dir: 1, air: 0, grab: 0, tuck: 0, br: 0, heel: 0, toe: 0, flail: 0, ln: 0 };
+    }
+    this.surf = surf; this.p = {}; for (const k in J0) this.p[k] = new V3(); this.s = { c: .3, tw: .6, dir: 1, air: 0, grab: 0, tuck: 0, br: 0, heel: 0, toe: 0, flail: 0, ln: 0 };
     this.pose(.016, {}, 0);
   }
   setEnv(e) { for (const m of this.mats) m.envMap = e, m.needsUpdate = true; }
@@ -201,7 +203,7 @@ add(f, piece('sangles', pc, M), dur).position.y = .113;
       const ph = .24 + .60 * c + .36 * s.tuck + .52 * pu - .14 * pr; tw = -s.st * .16 + .30 * s.br - sn * .30; // buste tourné vers la vallée
       up = new V3(Math.sin(ph), Math.cos(ph), Math.sin(l * .34) - inertie); face = new V3(Math.cos(tw), 0, -Math.sin(tw));
     } else {
-      P.anL.set(0, .125, -.255); P.anR.set(0, .125, .255);
+      P.anL.set(0, .125, -(this.ec || .255)); P.anR.set(0, .125, this.ec || .255);
       P.pel.set(-.03 - .13 * c + .16 * s.toe - .14 * s.heel + tangage * .08, .955 - .41 * c + vib, .035 * D - .06 * s.tuck * D - .05 * pr * D - .13 * pied * D + roulis * .08).addScaledVector(cote, .11 * det - .05 * arme);
       if (pied) { // pied arrière déchaussé : il se pose devant, puis chasse la neige vers l'arrière
         const q = D > 0 ? P.anR : P.anL, va = smooth(.22, .64, f0); q.lerp(new V3(.27, .10 + .10 * Math.sin(Math.PI * clamp(f0 / .22, 0, 1)) + .12 * smooth(.62, .8, f0), D * lerp(-.08, .56, va)), pied);
@@ -256,6 +258,7 @@ add(f, piece('sangles', pc, M), dur).position.y = .113;
     const vt = res(R.tete, 0, 80, 9), vi = res(R.tetI, 0, 80, 9); let hd = ski ? (D < 0 ? 1.5 : 0) - s.st * .42 : tw - dtw + D * (.74 - .25 * s.br) - s.st * .32; if (A) { let e = Math.atan2(-cote.z, cote.x) - hd; e = Math.atan2(Math.sin(e), Math.cos(e)); hd += clamp(e, -1.1, 1.1) * Math.max(arme, det) * .8; } hd += vt;
     this.s.regard = hd; const nu = new V3().copy(up).multiplyScalar(.35).add(new V3(tangage * .6 * vi, 1, 0)); nu.x += vi * cote.x * .5 + tangage * .4; nu.z += roulis * .5 + vi * .4;
     if (o.releve) this.fondu(P, o.releve, o.relQ, up, face); // se relève : on part de la position de chute
+    if (o.couche > 0) { allonge(P, o.couche, time, up, face, o.rame ?? 1); const k = o.couche; nu.lerp(new V3(0, .8, -.7), k); this.os(P, up, face, new V3(Math.cos(hd) * (1 - k), -.05, -Math.sin(hd) * (1 - k) - k), nu, [0, 1].map(() => new V3(1, 0, -.1).lerp(new V3(0, -1, -.1), k)), null, new V3(Math.cos(bt), 0, -Math.sin(bt)).lerp(new V3(0, -1, -.1), k)); return; }
     this.os(P, up, face, new V3(Math.cos(hd), -.12 - .25 * pu, -Math.sin(hd)), nu, ski ? [new V3(1, 0, 0), new V3(1, 0, 0)] : [new V3(1, 0, -.26), new V3(1, 0, .10)], null, new V3(Math.cos(bt), 0, -Math.sin(bt)));
   }
   choc(sx, f) { // coup reçu, venant d'un côté : le buste part, la tête suit, les bras s'ouvrent
@@ -280,7 +283,8 @@ add(f, piece('sangles', pc, M), dur).position.y = .113;
     const P = this.p; this.g.position.set(0, 0, 0); this.g.quaternion.identity(); this.in.quaternion.identity(); for (const q in Q) if (P[q]) P[q].copy(Q[q].p);
     const up = new V3().subVectors(P.che, P.pel).normalize(), face = new V3().subVectors(P.shL, P.shR).cross(up).normalize(), tete = new V3().subVectors(Q.hed.p, P.nek);
     for (const q of ['L', 'R']) P['ha' + q].subVectors(P['wr' + q], P['el' + q]).normalize().multiplyScalar(.117).add(P['wr' + q]);
-    let pieds; if (this.ski) {
+    let pieds; if (this.surf) pieds = ['L', 'R'].map(q => { const y = new V3().subVectors(P['kn' + q], P['an' + q]).normalize(), x = new V3().copy(face).addScaledVector(y, -face.dot(y)).normalize(); P['ft' + q].copy(P['an' + q]).addScaledVector(y, -.09); return x; });
+    else if (this.ski) {
       pieds = ['L', 'R'].map((q, i) => { const y = new V3().subVectors(P['kn' + q], P['an' + q]).normalize(), x = new V3().copy(face).addScaledVector(y, -face.dot(y)).normalize(), z = new V3().crossVectors(x, y), k = this.skis[i]; P['ft' + q].copy(P['an' + q]).addScaledVector(y, -.09); k.position.copy(P['an' + q]).addScaledVector(y, -.12); k.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(z, y, new V3().copy(x).negate())); return x; });
     } else {
       const z = new V3().subVectors(P.anR, P.anL).normalize(), c = new V3().addVectors(P.anL, P.anR).multiplyScalar(.5), y = new V3().addVectors(P.knL, P.knR).multiplyScalar(.5).sub(c); y.addScaledVector(z, -y.dot(z)).normalize(); const x = new V3().crossVectors(y, z);
@@ -299,7 +303,7 @@ class Poupee {
   constructor(rider, p, v, cote, force) { // cote : direction horizontale du choc
     const M = rider.in.matrixWorld, Q = this.q = {}; for (const k in RAYON) Q[k] = { p: k === 'hed' ? new V3().copy(rider.p.nek).addScaledVector(new V3(0, 1, 0), .2).applyMatrix4(M) : rider.p[k].clone().applyMatrix4(M), o: new V3(), r: RAYON[k] };
     const dec = new V3().copy(p).sub(Q.pel.p); dec.y += .72; const loin = dec.length() > 1.2; if (loin) for (const k in Q) Q[k].p.add(dec);
-    this.b = [...TRONC.map(([a, b]) => [Q[a], Q[b], Q[a].p.distanceTo(Q[b].p)]), ...MEMBRES.map(([a, b, l]) => [Q[a], Q[b], l])]; if (!rider.ski) this.b.push([Q.anL, Q.anR, .51]);
+    this.b = [...TRONC.map(([a, b]) => [Q[a], Q[b], Q[a].p.distanceTo(Q[b].p)]), ...MEMBRES.map(([a, b, l]) => [Q[a], Q[b], l])]; if (!rider.ski && !rider.surf) this.b.push([Q.anL, Q.anR, .51]);
     this.mn = [['wrL', 'shL', .22], ['wrR', 'shR', .22], ['anL', 'hiL', .34], ['anR', 'hiR', .34], ['knL', 'knR', .17], ['anL', 'anR', .16], ['elL', 'pel', .2], ['elR', 'pel', .2], ['wrL', 'che', .2], ['wrR', 'che', .2], ['knL', 'che', .34], ['knR', 'che', .34]].map(([a, b, l]) => [Q[a], Q[b], l]);
     const s0 = p.y, av = new V3(v.x, 0, v.z).normalize(), h = 1 / 120; for (const k in Q) { const q = Q[k], y = clamp((q.p.y - s0) / 1.6, 0, 1.2), w = new V3().copy(v).addScaledVector(av, (y - .25) * (2.2 + v.length() * .16)).addScaledVector(cote, (y - .2) * force); w.y += .9 + Math.random() * .6; if (/wr|el/.test(k)) w.add(new V3(Math.random() - .5, Math.random(), Math.random() - .5).multiplyScalar(3)); q.o.copy(q.p).addScaledVector(w, -h); } this.sol = 0; this.reste = 0;
   }
@@ -313,6 +317,7 @@ class Poupee {
         for (const [a, b, l] of this.mn) { d.subVectors(b.p, a.p); const n = d.length() || 1e-6; if (n < l) { d.multiplyScalar((n - l) / n * .5); a.p.add(d); b.p.sub(d); } }
         for (const [x, y, z] of [['hiL', 'knL', 'anL'], ['hiR', 'knR', 'anR']]) { d.addVectors(Q[x].p, Q[z].p).multiplyScalar(-.5).add(Q[y].p); const e = .02 - d.dot(face); if (e > 0) { Q[y].p.addScaledVector(face, e * .5); Q[x].p.addScaledVector(face, -e * .25); Q[z].p.addScaledVector(face, -e * .25); } } // genou : un seul sens
       }
+      if (this.eau) { for (const k in Q) this.eau(Q[k], h); continue; }
       for (const k in Q) { const q = Q[k], y = ground(q.p.x, q.p.z) + q.r * .8; if (q.p.y < y) { const vy = q.p.y - q.o.y; q.p.y = y; q.o.y = y + Math.min(0, vy) * .12; const vx = q.p.x - q.o.x, vz = q.p.z - q.o.z, n = Math.hypot(vx, vz) || 1e-9, mu = /^an/.test(k) ? 1.15 : .62, f = Math.max(0, 1 - mu * G * h * h / n); q.o.x = q.p.x - vx * f; q.o.z = q.p.z - vz * f; sol++; } }
     }
     this.sol = sol;

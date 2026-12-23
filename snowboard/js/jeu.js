@@ -86,6 +86,7 @@ const son = {
     if (this.ctx) return this.ctx.resume(); const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const c = this.ctx = new A(), n = c.sampleRate * 3, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; l = .86 * l + .14 * w; d[i] = l * 1.7 + w * .25; }
     this.buf = b; this.out = c.createGain(); this.out.gain.value = this.on ? .8 : 0; this.out.connect(c.destination);
     const v = (type, f, q) => { const s = c.createBufferSource(), F = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; s.loop = true; s.loopStart = Math.random(); s.loopEnd = 3; F.type = type; F.frequency.value = f; F.Q.value = q; g.gain.value = 0; s.connect(F).connect(g).connect(this.out); s.start(); return { F, g }; };
+    const mer = v('lowpass', 480, .4); this.mer = (g, f) => { this.set(mer.g.gain, g); this.set(mer.F.frequency, f); };
     this.wind = v('bandpass', 400, .6); this.glide = v('highpass', 2600, .3); this.carve = v('bandpass', 1300, .5);
   },
   set(x, k) { x.setTargetAtTime(k, this.ctx.currentTime, .06); },
@@ -161,7 +162,7 @@ class Portes {
 
 /* ---------- Partie ---------- */
 const jeu = {
-  etat: 'charge', mode: store.get('mode', 'course'), amb: store.get('amb', 'beau'), vue: 0, t: 0, disc: store.get('disc', 'snow'), cmd: store.get('cmd', 'doigt'), img: store.get('img', 'reel'), niv: store.get('niv', 'normal'), joueur: true, nom: 'Vous', inp: input, rivaux: [], gel: 0,
+  etat: 'charge', mode: store.get('mode', 'course'), amb: store.get('amb', 'beau'), vue: 0, t: 0, disc: store.get('disc', 'snow'), cmd: store.get('cmd', 'doigt'), img: store.get('img', 'reel'), modeS: store.get('surf.mode', 'compet'), taille: store.get('surf.taille', 'moyenne'), get mer() { return this.disc === 'surf'; }, niv: store.get('niv', 'normal'), joueur: true, nom: 'Vous', inp: input, rivaux: [], gel: 0,
   p: new V3(), v: new V3(), n: new V3(0, 1, 0), up: new V3(0, 1, 0), th: 0, yaw: 0, stance: 1, lean: 0, sol: true, air: 0, spin: 0, grab: 0, skid: 0, brk: 0, crash: 0, charge: 0, comp: 0, pts: 0, serie: 0, chrono: 0, vmax: 0, porte: 0,
   init() {
     const c = $('c'); let r; try { r = new THREE.WebGLRenderer({ canvas: c, antialias: true, powerPreference: 'high-performance' }); } catch { $('etat').textContent = 'WebGL est indisponible sur ce navigateur : le jeu ne peut pas s’afficher.'; return; }
@@ -169,13 +170,13 @@ const jeu = {
     this.s = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(62, 1, .15, 9000); this.camP = new V3(); this.look = new V3();
     this.monde = new Monde(this.s, r); this.monde.quality = 1; this.riders = {}; this.spray = new Spray(this.s, this.monde); this.trace = new Trace(this.s); this.portes = new Portes(this.s); this.choisir(this.disc); this.monde.parcours(this.mode);
     this.ambiance(this.amb); this.size(); addEventListener('resize', () => this.size()); this.depart();
-    let n = 0; const step = () => { this.monde.update(this.p, this.cam, 0, 0, 2); n += 2; $('etat').textContent = `Préparation de la montagne… ${Math.min(100, Math.round(n / 18 * 100))} %`; if (n < 18) setTimeout(step, 0); else { this.etat = 'menu'; document.body.dataset.e = 'menu'; last = performance.now(); requestAnimationFrame(frame); } }; step();
+    let n = 0; const step = () => { this.monde.update(this.p, this.cam, 0, 0, 2); n += 2; $('etat').textContent = `Préparation de la montagne… ${Math.min(100, Math.round(n / 18 * 100))} %`; if (n < 18) setTimeout(step, 0); else { this.etat = 'menu'; document.body.dataset.e = 'menu'; if (this.mer) surf.entrer(); last = performance.now(); requestAnimationFrame(frame); } }; step();
   },
-  size() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.rendu ||= new Rendu(this.r); this.rendu.size(this.r.domElement.width, this.r.domElement.height); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.fov = w < h ? 74 : 58; },
-  choisir(d) { this.disc = d; store.set('disc', d); for (const k in this.riders) this.riders[k].g.visible = false; const neuf = !this.riders[d]; this.rider = this.riders[d] ||= new Rider(this.s, { ski: d === 'ski' }); this.rider.g.visible = true; if (neuf && this.monde.env) this.rider.setEnv(this.monde.env); },
+  size() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.rendu ||= new Rendu(this.r); this.rendu.size(this.r.domElement.width, this.r.domElement.height); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.fov = w < h ? 74 : 58; if (typeof surf !== 'undefined') surf.size(); },
+  choisir(d) { const av = this.mer; this.disc = d; store.set('disc', d); if (d === 'surf') { if (this.rider) return av ? 0 : surf.entrer(); d = 'snow'; } else if (av) surf.sortir(); for (const k in this.riders) this.riders[k].g.visible = false; const neuf = !this.riders[d]; this.rider = this.riders[d] ||= new Rider(this.s, { ski: d === 'ski' }); this.rider.g.visible = true; if (neuf && this.monde.env) this.rider.setEnv(this.monde.env); },
   changeMode(m) { this.mode = m; store.set('mode', m); infos(); this.monde.parcours(m); this.depart(); for (let i = 0; i < 9; i++) this.monde.update(this.p, this.cam, 0, this.t, 2); },
   affiche() { this.monde.reflet(this.cam, [this.spray.m, this.trace.m], this.img === 'reel'); if (this.img === 'reel') this.rendu.dessine(this.s, this.cam, this.etat === 'jeu' && !this.crash ? smooth(9, 30, this.v.length()) : 0, this.t); else this.r.render(this.s, this.cam); },
-  ambiance(a) { this.amb = a; store.set('amb', a); this.monde.ambiance(a); for (const r of [...Object.values(this.riders), ...this.rivaux.map(r => r.rider)]) r.setEnv(this.monde.env); this.monde.lastFill.x = 1e9; },
+  ambiance(a) { this.amb = a; store.set('amb', a); this.monde.ambiance(a); if (this.mer) { surf.ambiance(a); if (surf.pret) this.r.toneMappingExposure = surf.o.exp; } for (const r of [...Object.values(this.riders), ...this.rivaux.map(r => r.rider)]) r.setEnv(this.monde.env); this.monde.lastFill.x = 1e9; },
   depart(off = 0) {
     const d = 12, x = pisteX(d) + off; this.p.set(x, ground(x, -d), -d); this.v.set(0, 0, 0); Object.assign(this, { th: 0, yaw: 0, stance: 1, lean: 0, sol: true, air: 0, spin: 0, grab: 0, skid: 0, crash: 0, pts: 0, serie: 0, chrono: 0, vmax: 0, porte: 0, comp: 0, w: 0, lat: 0, glace: 0, lac: false, bar: -1, roche: 0, brV: 0, poudre: 0, charge: 0, grabT: 0, brk: 0, eq: 1, push: 0, pus: null, souffle: 1, att: null, pou: null, rel: 0, relQ: null, vp: null, ay: 0, ax: 0, cd: 0, stun: 0, tps: 0 });
     normalAt(x, -d, this.n); this.up.copy(this.n); this.rider.droit(); this.trace.cut = true; this.trace.g.attributes.color.array.fill(0); this.trace.g.attributes.color.needsUpdate = true; this.camSnap = true;
@@ -293,7 +294,7 @@ let hudT = 0; function hud(dt) { if ((hudT -= dt) > 0) return; hudT = .08; $('vi
 let last = 0, acc = 0, slow = 0, cnt = 0;
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; const dt = Math.min(raw, .05); if (document.hidden) return;
-  if (jeu.etat === 'jeu' || jeu.etat === 'menu' || jeu.etat === 'fin') jeu.avance(dt); jeu.affiche();
+  if (jeu.etat === 'jeu' || jeu.etat === 'menu' || jeu.etat === 'fin') (jeu.mer ? surf : jeu).avance(dt); if (jeu.etat !== 'charge') (jeu.mer ? surf : jeu).affiche();
   // résolution adaptée à la puissance de l'appareil
   if (raw < .2) { slow += raw; if (++cnt === 45) { const m = slow / cnt; slow = cnt = 0; if (m > .0225 && jeu.dpr > .75) { jeu.dpr = Math.max(.75, jeu.dpr * .85); jeu.size(); } else if (m > .03 && jeu.img === 'reel' && jeu.monde.quality) { jeu.monde.quality = .5; jeu.img = 'fluide'; $('oI').textContent = 'Votre appareil peinait : le rendu est passé en « Fluide ».'; peintImg(); } else if (m > .03 && jeu.monde.quality) { jeu.monde.quality = 0; const s = jeu.monde.sun.shadow; s.mapSize.set(1024, 1024); s.map?.dispose(); s.map = null; } } }
 }
@@ -301,7 +302,7 @@ jeu.avance = function (dt) {
   if (this.arret > 0) { this.arret -= dt; dt *= .18; } this.secousse = (this.secousse || 0) * Math.exp(-dt * 9);
   this.t += dt; const px = this.r.domElement.height / (2 * Math.tan(this.cam.fov * Math.PI / 360)); this.monde.flakeU.px.value = this.spray.u.px.value = px;
   if (this.etat !== 'menu') { input.read(dt); if (this.fini) input.pitch = -1; if (input.jump && this.sol) this.charge = Math.min(1, this.charge + dt * 1.6); acc += dt; if (this.mode === 'cross') this.course(dt); if (this.gel <= 0) this.elan(dt); while (acc > 0) { if (this.gel <= 0) this.phys(1 / 120); acc -= 1 / 120; } this.effets(dt); hud(dt); }
-  this.dessine(dt); this.camera(dt); this.spray.update(dt); if (this.actifs) for (const r of this.rivaux) r.montre(dt); this.portes.update(-this.p.z, this.mode === 'course'); this.monde.update(this.p, this.cam, dt, this.t); son.update(this.crash ? 3 : this.v.length(), this.skid, !this.sol, this.poudre || 0);
+  this.dessine(dt); this.camera(dt); this.spray.update(dt); if (this.actifs) for (const r of this.rivaux) r.montre(dt); this.portes.update(-this.p.z, this.mode === 'course'); this.monde.update(this.p, this.cam, dt, this.t); son.mer?.(0, 400); son.update(this.crash ? 3 : this.v.length(), this.skid, !this.sol, this.poudre || 0);
 };
 
 async function partir() {
@@ -310,18 +311,19 @@ async function partir() {
   try { if (mobile) { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.(innerWidth > innerHeight ? 'landscape' : 'portrait'); } } catch { }
   try { navigator.wakeLock?.request('screen').catch(() => { }); } catch { }
   $('go').disabled = false; $('go').textContent = 'Démarrer'; document.body.dataset.m = input.motion ? 'motion' : mobile ? 'touch' : 'keys'; nouvelle();
-  if (mobile && !input.motion) { $('aide').textContent = souci ? souci + ' En attendant, glissez un doigt pour tourner.' : 'Glissez un doigt à gauche ou à droite pour tourner, vers le haut pour accélérer, vers le bas pour freiner.'; $('aide').hidden = false; setTimeout(() => $('aide').hidden = true, 6500); }
+  if (mobile && !input.motion) { $('aide').textContent = souci ? souci + ' En attendant, glissez un doigt pour tourner.' : jeu.mer ? 'Glissez à droite pour monter vers la lèvre, à gauche pour redescendre, vers le bas pour ralentir et entrer dans le tube. Saut près de la lèvre pour décoller.' : 'Glissez un doigt à gauche ou à droite pour tourner, vers le haut pour accélérer, vers le bas pour freiner.'; $('aide').hidden = false; setTimeout(() => $('aide').hidden = true, 6500); }
 }
-function nouvelle() { jeu.fini = false; jeu.grille(); input.zeroP = null; input.steer = input.pitch = 0; if (input.motion) input.calibrate(); ecran('jeu'); if (jeu.mode !== 'cross') dire(input.motion ? 'Inclinez pour tourner' : 'C’est parti'); }
+function nouvelle() { if (jeu.mer) { input.zeroP = null; input.steer = input.pitch = 0; if (input.motion) input.calibrate(); return surf.nouvelle(); } jeu.fini = false; jeu.grille(); input.zeroP = null; input.steer = input.pitch = 0; if (input.motion) input.calibrate(); ecran('jeu'); if (jeu.mode !== 'cross') dire(input.motion ? 'Inclinez pour tourner' : 'C’est parti'); }
 
 /* ---------- Interface ---------- */
-addEventListener('keydown', e => { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && jeu.etat === 'jeu') e.preventDefault(); if (e.repeat) return; input.keys[e.code] = 1; if (jeu.etat === 'jeu') { if (e.code === 'Space') input.jump = true; if (e.code === 'KeyX' || e.code === 'KeyF') jeu.frappe(); if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') input.pousse = true; if (e.code === 'KeyC') vue(); if (e.code === 'KeyR') nouvelle(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
-addEventListener('keyup', e => { input.keys[e.code] = 0; if (/^Shift|^KeyE/.test(e.code)) input.pousse = false; if (e.code === 'Space') { input.jump = false; jeu.saut(); } });
+addEventListener('keydown', e => { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && jeu.etat === 'jeu') e.preventDefault(); if (e.repeat) return; input.keys[e.code] = 1; if (jeu.etat === 'jeu') { if (e.code === 'Space') input.jump = true; if (e.code === 'KeyX' || e.code === 'KeyF') jeu.mer || jeu.frappe(); if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') input.pousse = true; if (e.code === 'KeyC') vue(); if (e.code === 'KeyR') nouvelle(); } if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
+addEventListener('keyup', e => { input.keys[e.code] = 0; if (/^Shift|^KeyE/.test(e.code)) input.pousse = false; if (e.code === 'Space') { input.jump = false; sauter(); } });
+const sauter = () => (jeu.mer ? surf : jeu).saut();
 const zone = $('c');
 zone.addEventListener('pointerdown', e => { if (jeu.etat !== 'jeu') return; if (input.motion) { input.jump = true; } else if (e.pointerType !== 'mouse' && !input.touch) input.touch = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; });
 addEventListener('pointermove', e => { const t = input.touch; if (t && t.id === e.pointerId) { t.x = e.clientX; t.y = e.clientY; } });
-for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (input.touch?.id === e.pointerId) input.touch = null; else if (input.motion && input.jump) { input.jump = false; jeu.saut(); } });
-$('saut').addEventListener('pointerdown', e => { e.preventDefault(); input.jump = true; }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('saut').addEventListener(n, () => { if (input.jump) { input.jump = false; jeu.saut(); } });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (input.touch?.id === e.pointerId) input.touch = null; else if (input.motion && input.jump) { input.jump = false; sauter(); } });
+$('saut').addEventListener('pointerdown', e => { e.preventDefault(); input.jump = true; }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('saut').addEventListener(n, () => { if (input.jump) { input.jump = false; sauter(); } });
 $('pous').addEventListener('pointerdown', e => { e.preventDefault(); input.pousse = true; }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('pous').addEventListener(n, () => input.pousse = false);
 addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (jeu.etat === 'jeu') e.preventDefault(); }, { passive: false });
 const vue = () => { jeu.vue = (jeu.vue + 1) % 3; dire(['Vue rapprochée', 'Vue éloignée', 'Caméra embarquée'][jeu.vue]); };
@@ -338,10 +340,8 @@ setInterval(() => { if (jeu.etat === 'options') { $('temoin').hidden = !input.mo
 segs('disc', 'disc', v => { jeu.choisir(v); infos(); }); segs('niv', 'niv', v => { jeu.niv = v; store.set('niv', v); });
 $('coup').addEventListener('pointerdown', e => { e.preventDefault(); jeu.frappe(); });
 $('go').onclick = partir; $('bVue').onclick = vue; $('bPause').onclick = pause; $('rep').onclick = pause;
-const menu = () => { jeu.fini = false; jeu.depart(); jeu.cacheRivaux(); infos(); jeu.camA = 0; son.ctx?.resume(); ecran('menu'); }; for (const b of document.querySelectorAll('.men')) b.onclick = menu; for (const b of document.querySelectorAll('.re')) b.onclick = () => { son.ctx?.resume(); nouvelle(); };
+const menu = () => { if (jeu.mer) { surf.depart(); infos(); son.ctx?.resume(); return ecran('menu'); } jeu.fini = false; jeu.depart(); jeu.cacheRivaux(); infos(); jeu.camA = 0; son.ctx?.resume(); ecran('menu'); }; for (const b of document.querySelectorAll('.men')) b.onclick = menu; for (const b of document.querySelectorAll('.re')) b.onclick = () => { son.ctx?.resume(); nouvelle(); };
 const sonT = () => $('bSon').textContent = son.on ? 'Couper le son' : 'Activer le son'; $('bSon').onclick = () => { son.toggle(); sonT(); }; sonT();
 $('sens').value = input.sens = store.get('sens', 1); $('sens').oninput = e => { input.sens = +e.target.value; store.set('sens', input.sens); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && jeu.etat === 'jeu') pause(); });
-function infos() { const b = store.get(jeu.cle(), null); document.body.dataset.mode = jeu.mode; $('rec').textContent = b && jeu.mode !== 'libre' ? 'Record : ' + temps(b) + '.' : { course: '2,2 km jusqu’à l’arrivée.', libre: 'Face rocheuse sans arrivée : suivez les couloirs ou sautez les barres.', cross: 'Six au départ, 1,5 km, tous les coups sont permis.' }[jeu.mode]; }
-infos();
-
+function infos() { const mer = jeu.mer; document.body.dataset.sport = mer ? 'surf' : 'neige'; $('titre').textContent = mer ? 'Grand Large' : 'Grand Versant'; $('l1').textContent = mer ? 'Notes' : 'Temps'; $('l2').textContent = mer ? 'Meilleur tube' : 'Points'; $('ref').textContent = mer ? 'Reprendre une série' : 'Refaire une descente'; $('tch').textContent = mer ? 'Flèches pour diriger, bas pour ralentir et entrer dans le tube, espace près de la lèvre pour décoller, Maj pour relancer.' : 'Au clavier : flèches, espace pour sauter, Maj pour pousser, X pour frapper, C pour la vue.'; $('pous').textContent = mer ? 'Relancer' : 'Pousser'; $('pous').style.fontSize = mer ? '14px' : ''; $('ciel3').textContent = mer ? 'Gros temps' : 'Neige'; if (mer) { document.body.dataset.mode = 'surf'; if (typeof surf !== 'undefined') surf.infos(); return; } const b = store.get(jeu.cle(), null); document.body.dataset.mode = jeu.mode; $('rec').textContent = b && jeu.mode !== 'libre' ? 'Record : ' + temps(b) + '.' : { course: '2,2 km jusqu’à l’arrivée.', libre: 'Face rocheuse sans arrivée : suivez les couloirs ou sautez les barres.', cross: 'Six au départ, 1,5 km, tous les coups sont permis.' }[jeu.mode]; }

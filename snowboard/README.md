@@ -1,6 +1,6 @@
 # Grand Versant
 
-Jeu de snowboard et de ski 3D dans le navigateur, piloté au doigt, en inclinant le téléphone ou au clavier.
+Jeu de snowboard, de ski et de surf 3D dans le navigateur, piloté au doigt, en inclinant le téléphone ou au clavier.
 Trois modes : course chronométrée, freeride dans une face rocheuse (couloirs à suivre, barres à sauter), et cross contre cinq adversaires avec des coups.
 Aucune installation ni compilation : servir ce dossier en HTTPS et ouvrir `index.html`.
 Les navigateurs ne donnent accès aux capteurs de mouvement qu'en HTTPS (ou sur `localhost`).
@@ -12,6 +12,9 @@ Les navigateurs ne donnent accès aux capteurs de mouvement qu'en HTTPS (ou sur 
 - `js/jeu.js` : capteurs, physique, caméra, neige projetée, son, rendu réaliste, interface
 - `js/pieces.js` : casque, masque, visage, gants et chaussures sculptés
 - `js/rivaux.js` : mode cross, adversaires, contacts et coups
+- `js/surfeur.js` : le surfeur (peau, lycra, short, visage) et sa planche
+- `js/vague.js` : la vague et son décor. Une table donne la forme du rouleau ; l'affichage et la physique lisent la même
+- `js/surf.js` : surf, tubes, figures, notes sur 10, compétition en trois vagues ou session libre
 - `js/three.min.js` : three.js r160 (licence MIT)
 
 | | Téléphone incliné | Tactile | Clavier |
@@ -23,3 +26,6 @@ Les navigateurs ne donnent accès aux capteurs de mouvement qu'en HTTPS (ou sur 
 | Rotation en l'air | pencher fort | glisser | flèches |
 | Frapper (cross) | bouton Coup | bouton Coup | X |
 | Pousser (consomme du souffle) | bouton Pousser | bouton Pousser | Maj |
+
+En surf : droite pour monter vers la lèvre, gauche pour redescendre, bas (ou basculer vers soi) pour ralentir et se laisser rattraper par le tube.
+Près de la lèvre, Saut fait décoller. Pousser relance la planche.
