@@ -17,3 +17,13 @@ La table balistique (touche T) est calculée avec le même modèle. Dérive gyro
 | `missions.js` | scénarios (le fichier à modifier pour en ajouter) |
 | `game.js` | balistique, règles, commandes, affichage |
 | `three.min.js` | Three.js 0.160 (licence MIT) |
+
+## Rendu et ressources
+
+| Fichier | Rôle |
+| --- | --- |
+| `nature.js` | Forêt à trois niveaux de détail, herbe, sol, image finale (halo, contraste, netteté) |
+| `assets.js` | Arbres, rochers, écorces et feuillages, produits par `outils/bake.js` |
+| `assets2.js` | Ciels, sols, matériaux et fusil, produits par `outils/photos.py` |
+
+Crédits : arbres et textures de [ez-tree](https://github.com/dgreenheck/ez-tree), MIT, © 2024 Daniel Greenheck ; ciels, sols, matériaux et fusil de [Poly Haven](https://polyhaven.com), CC0 ; moteur [three.js](https://threejs.org), MIT.

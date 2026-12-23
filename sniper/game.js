@@ -4,11 +4,11 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('affut.
 const fr = (n, d = 0) => n.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const G9 = 9.81, BASE_FOV = 62, EYE = [1.68, 1.05, .42], STANCES = ['Debout', 'Accroupi', 'Couché'];
 
-const renderer = new THREE.WebGLRenderer({ canvas: $('vue'), antialias: true, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .92; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(BASE_FOV, 1, .06, 9000); scene.add(camera); camera.rotation.order = 'YXZ';
+const renderer = new THREE.WebGLRenderer({ canvas: $('vue'), antialias: false, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.NoToneMapping; Post.init(); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(BASE_FOV, 1, .22, 9000); scene.add(camera); camera.rotation.order = 'YXZ';
 const hud = $('viseur'), hx = hud.getContext('2d'); let W = 1, H = 1, pr = 1, maxPr = Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2);
-initTextures(); mats();
+initTextures();
 
 const player = { pos: V3(), yaw: 0, pitch: 0, stance: 0, eyeH: EYE[0], speed: 0, vel: V3(), hp: 100, breath: 1, tired: 0, holding: false, eye() { return V3(this.pos.x, this.pos.y + this.eyeH, this.pos.z); } };
 const G = window.Affut = {
@@ -109,7 +109,7 @@ let toastT = 0; function toast(t, s = 3, bad) { const e = $('message'); e.textCo
 function clear() { G.queue = []; for (const a of actors()) a.remove(); G.animals = []; G.humans = []; G.plates = []; G.relays = []; for (const b of G.bullets) if (b.mesh) scene.remove(b.mesh); G.bullets = []; for (const p of G.parts) scene.remove(p.m); G.parts = []; for (const d of G.decals) scene.remove(d); G.decals = []; }
 function setWorld(cfg) {
   if (world && world.cfg === cfg) return; if (world) { scene.remove(world.group); world.dispose(); } world = G.world = new World(cfg); scene.add(world.group); scene.fog = world.fog;
-  const pm = new THREE.PMREMGenerator(renderer), s = new THREE.Scene(), k = world.sky.clone(); s.add(k); if (env) env.dispose(); env = pm.fromScene(s, 0, .1, 100); scene.environment = null; pm.dispose(); if (world.water) { world.water.envMap = env.texture; world.water.envMapIntensity = 1.1; } MATS.steel.envMap = env.texture; MATS.steel.envMapIntensity = .8; MATS.steel.needsUpdate = true; for (const m of [MATS.fur, MATS.cloth, MATS.plain, MATS.walnut, ...(world.stdMats || [])]) { m.envMap = env.texture; m.envMapIntensity = .45; m.needsUpdate = true; }
+  const pm = new THREE.PMREMGenerator(renderer), s = new THREE.Scene(), k = world.sky.clone(); s.add(k); if (env) env.dispose(); env = pm.fromScene(s, 0, .1, 100); scene.environment = null; pm.dispose(); if (world.water) { world.water.envMap = env.texture; world.water.envMapIntensity = 1.1; } MATS.steel.envMap = env.texture; MATS.steel.envMapIntensity = .8; MATS.steel.needsUpdate = true; for (const k in MATS) if (MATS[k].metalLit || k === 'verre') MATS[k].envMap = env.texture; for (const m of [MATS.fur, MATS.cloth, MATS.plain, MATS.walnut, ...(world.stdMats || [])]) { m.envMap = env.texture; m.envMapIntensity = .45; m.needsUpdate = true; }
 }
 function spawnFauna(m, minD = 130) {
   const r = Math.random, P = m.world.perch; let herd = 0;
@@ -197,12 +197,12 @@ function updatePlayer(dt) {
 }
 function updateCamera(dt) {
   if (S.cam) {
-    const c = S.cam, b = c.b; camera.near = .05; if (!c.at) { const d = b.v.clone().normalize(), side = V3(-d.z, 0, d.x).normalize(), k = clamp(b.t / c.total, 0, 1), back = lerp(.75, 1.6, k); camera.position.copy(b.p).addScaledVector(d, -back).addScaledVector(side, lerp(.12, .45, k)).add(V3(0, .1 + .12 * k, 0)); const gh = world.height(camera.position.x, camera.position.z) + .12; if (camera.position.y < gh) camera.position.y = gh; camera.lookAt(b.p.clone().addScaledVector(d, 6)); camera.fov = 48; c.d = d; c.side = side; }
+    const c = S.cam, b = c.b; camera.near = .12; if (!c.at) { const d = b.v.clone().normalize(), side = V3(-d.z, 0, d.x).normalize(), k = clamp(b.t / c.total, 0, 1), back = lerp(.75, 1.6, k); camera.position.copy(b.p).addScaledVector(d, -back).addScaledVector(side, lerp(.12, .45, k)).add(V3(0, .1 + .12 * k, 0)); const gh = world.height(camera.position.x, camera.position.z) + .12; if (camera.position.y < gh) camera.position.y = gh; camera.lookAt(b.p.clone().addScaledVector(d, 6)); camera.fov = 48; c.d = d; c.side = side; }
     else { c.hold -= dt; const e = c.at.clone().addScaledVector(c.d, -4.6).addScaledVector(c.side, 2.2 + (1.7 - c.hold) * .5); e.y = Math.max(e.y + .5, world.height(e.x, e.z) + .5); camera.position.lerp(e, 1 - Math.exp(-dt * 5)); camera.lookAt(c.at); if (c.hold <= 0) { S.cam = null; } }
     camera.updateProjectionMatrix(); return;
   }
   const e = player.eye(), scoped = S.ads > .92, z = S.zoom * 1.55, bob = Math.sin(S.step * 2.1) * Math.min(1, player.speed / 3) * .03; camera.position.set(e.x, e.y + (S.ads < .5 ? bob : 0), e.z);
-  const T = Math.tan(BASE_FOV * Math.PI / 360), f = S.bino ? T / 8 : scoped ? T / z : T / lerp(1, 1.35, S.ads); camera.fov = Math.atan(f) * 360 / Math.PI; camera.near = scoped || S.bino ? .8 : .06; const k = scoped ? 1 : S.bino ? 1.4 : .6, sh = S.shake * .006 * (scoped ? .3 : 1);
+  const T = Math.tan(BASE_FOV * Math.PI / 360), f = S.bino ? T / 8 : scoped ? T / z : T / lerp(1, 1.35, S.ads); camera.fov = Math.atan(f) * 360 / Math.PI; camera.near = scoped || S.bino ? 1 : .22; const k = scoped ? 1 : S.bino ? 1.4 : .6, sh = S.shake * .006 * (scoped ? .3 : 1);
   camera.rotation.set(player.pitch + S.swayY * k + S.recoil * (scoped ? .55 : 1) + (Math.random() - .5) * sh, player.yaw + S.swayX * k + (Math.random() - .5) * sh, 0); camera.updateProjectionMatrix();
   if (rifle) { rifle.visible = !scoped && !S.bino && !S.cam; const a = smooth(0, 1, S.ads), rl = S.reload > 0 ? Math.sin(clamp((2.3 - S.reload) / 2.3, 0, 1) * Math.PI) : 0, cy = S.cycle > 0 && S.cycle < .95 && S.ammo ? Math.sin((.95 - S.cycle) / .95 * Math.PI) : 0, mv = Math.min(1, player.speed / 4); rifle.position.set(lerp(.165, 0, a) + Math.cos(S.step * 2.1) * mv * .012, lerp(-.175, -.058, a) - rl * .13 + Math.sin(S.step * 4.2) * mv * .008 - S.swayY * 3, lerp(-.62, -.34, a) + S.kick * .06); rifle.rotation.set(S.kick * .05 - rl * .5 + mv * -.06 + cy * .03, lerp(.035, 0, a) + mv * .25 * (player.speed > 3 ? 1 : 0), rl * .4 + cy * -.12); rifle.bolt.position.z = .1 + cy * .075; rifle.bolt.rotation.z = Math.min(1, cy * 3) * .9; }
 }
@@ -241,18 +241,26 @@ function step(raw) {
     for (let i = G.parts.length - 1; i >= 0; i--) { const p = G.parts[i]; p.t += w; if (p.t > p.life) { scene.remove(p.m); p.m.material.dispose(); G.parts.splice(i, 1); continue; } p.v.multiplyScalar(Math.exp(-w * 3)); p.m.position.addScaledVector(p.v, w).addScaledVector(G.wind, w * .35); p.m.scale.setScalar(p.s * (.3 + p.t / p.life)); p.m.material.opacity = .75 * (1 - p.t / p.life); }
     if (playing) { if ((birdT -= dt) < 0) { birdT = 3 + Math.random() * 9; if (world.B.snow === 1 || Math.random() < .2) Snd.crow(); else Snd.bird(); } Snd.wind(Math.hypot(G.wind.x, G.wind.z)); if (mission.brame && (S.brame -= dt) < 0) { S.brame = 16 + Math.random() * 22; const st = G.animals.filter(a => a.kind === 'cerf' && a.alive); if (st.length) { const a = st[Math.random() * st.length | 0], d = a.pos.distanceTo(player.pos); G.later(() => G.state === 'jeu' && Snd.brame(d, clamp(-Math.sin(ang(Math.atan2(-(a.pos.x - player.pos.x), -(a.pos.z - player.pos.z)) - player.yaw)), -1, 1)), d / 343 * 1000); } } glints(); }
   }
-  if (G.state === 'menu' && menuCam) { const m = menuCam, k = Math.sin(performance.now() / 9000) * .7, wide = W / H > 1.15; camera.near = .1; camera.fov = W / H < .8 ? 62 : 42; camera.position.set(m.cx + m.dz * k, m.y, m.cz - m.dx * k); camera.lookAt(m.x + (wide ? -m.dz * 2.5 : 0), world.height(m.x, m.z) + (wide ? 1.55 : W / H < .8 ? -2.2 : 1.2), m.z + (wide ? m.dx * 2.5 : 0)); camera.updateProjectionMatrix(); if (rifle) rifle.visible = false; } else if (playing) { updateCamera(dt); updateText(dt); }
-  render(); drawHud();
+  if (G.state === 'menu' && menuCam) { const m = menuCam, k = Math.sin(performance.now() / 9000) * .7, wide = W / H > 1.15; camera.near = .3; camera.fov = W / H < .8 ? 62 : 42; camera.position.set(m.cx + m.dz * k, m.y, m.cz - m.dx * k); camera.lookAt(m.x + (wide ? -m.dz * 2.5 : 0), world.height(m.x, m.z) + (wide ? 1.55 : W / H < .8 ? -2.2 : 1.2), m.z + (wide ? m.dx * 2.5 : 0)); camera.updateProjectionMatrix(); if (rifle) rifle.visible = false; } else if (playing) { updateCamera(dt); updateText(dt); }
+  render(raw); drawHud();
 }
 let glintS; function glints() { if (!glintS) { glintS = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.puff, color: '#fff', blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); scene.add(glintS); } const h = G.humans.find(h => h.role === 'tireur' && h.alive); if (!h) return void (glintS.visible = false); const k = h.state === 'duel' && h.aim > .7 ? Math.max(0, Math.sin(G.time * 2.1)) ** 6 : 0, f = (h.flash = Math.max(0, (h.flash || 0) - .016)) > 0; glintS.visible = k > .02 || f; glintS.position.copy(h.pos).add(V3(Math.sin(h.yaw) * .5, h.kneel > .5 ? 1.08 : 1.5, Math.cos(h.yaw) * .5)); glintS.scale.setScalar(f ? 2.6 : .3 + k * 1.1); }
-const focus = V3(), dirV = V3();
-function render() {
-  if (!world) return; const far = camera.fov < 30 && !S.cam; camera.updateMatrixWorld(); camera.getWorldDirection(dirV); let sz = 62; const cp = camera.getWorldPosition(V3());
-  if (far) { let t = 30, st = 6; while (t < 1200) { focus.copy(cp).addScaledVector(dirV, t); if (focus.y < world.height(focus.x, focus.z)) break; t += st; st *= 1.04; } sz = clamp(t * Math.tan(camera.fov * Math.PI / 360) * 1.7, 24, 90); } else focus.copy(cp).addScaledVector(dirV.setY(0).normalize(), S.cam ? 6 : 38);
-  world.shadowAt(focus, sz); world.updateLod(cp, far ? Math.tan(BASE_FOV * Math.PI / 360) / Math.tan(camera.fov * Math.PI / 360) * .55 : 1); world.gNear.uC.value.set(cp.x, cp.z); world.gNear.uNear.value = S.ads > .5 || S.bino || player.stance === 2 ? 1 : 0; world.gFar.me.visible = far || !!S.cam; if (world.gFar.me.visible) world.gFar.uC.value.set(focus.x, focus.z); renderer.render(scene, camera);
+const focus = V3(), dirV = V3(), held = V3(1e9), camR = new THREE.PerspectiveCamera(50, 1, .012, 12); let heldS = 0, natT = 0, lastP = V3(1e9), lastD = V3(), lastF = 0;
+camR.layers.set(1);
+function render(dt = .016) {
+  if (!world) return; const far = camera.fov < 30 && !S.cam; camera.updateMatrixWorld(); camera.getWorldDirection(dirV); const cp = camera.getWorldPosition(V3()), T0 = Math.tan(BASE_FOV * Math.PI / 360), Tn = Math.tan(camera.fov * Math.PI / 360), zoom = Math.max(1, T0 / Tn), half = Math.atan(Tn * Math.hypot(1, camera.aspect)); let sz = 72;
+  // point visé : conservé tant que le tremblement de la lunette ne l'éloigne pas vraiment
+  if (far) { let a = 20, b = 20, st = 5; const under = t => { focus.copy(cp).addScaledVector(dirV, t); return focus.y < world.height(focus.x, focus.z); }; while (b < 1200 && !under(b)) { a = b; b += st; st *= 1.05; } for (let i = 0; i < 9; i++) { const m = (a + b) / 2; under(m) ? b = m : a = m; } focus.copy(cp).addScaledVector(dirV, b); const w = b * Tn; sz = w < 22 ? 40 : w < 48 ? 72 : 110; if (held.distanceTo(focus) > sz * .3 || heldS !== sz) { held.copy(focus); heldS = sz; } } else { focus.copy(cp); if (S.cam && S.cam.at) focus.copy(S.cam.at); held.copy(focus); heldS = sz; }
+  world.shadowAt(held, sz); natT -= dt; if (natT <= 0 || lastP.distanceTo(cp) > .7 || lastD.dot(dirV) < 1 - .02 * half * half || Math.abs(lastF - camera.fov) > .3) { natT = .4; lastP.copy(cp); lastD.copy(dirV); lastF = camera.fov; world.updateNature(cp, dirV, half * 1.1 + .02, zoom, held); }
+  const g = world.gBlade, c = world.gCard, px = 2 * Tn / rh, prone = player.stance === 2 && G.state === 'jeu'; g.uC.value.set(held.x, held.z); c.uC.value.set(held.x, held.z); g.uK.value.set(far ? 26 : prone ? 5 : .6, 0, px * .5, 0); c.uK.value.set(far ? 30 : prone ? 6 : 1, far ? 0 : 15, 0, 0);
+  for (const a of G.animals) a.fur(cp.distanceTo(a.pos) / zoom);
+  const R = renderer; R.shadowMap.autoUpdate = true; R.setRenderTarget(Post.rt); R.autoClear = true; if (rifle && rifle.visible) rifle.traverse(o => o.layers.set(1)); camera.layers.set(0); R.render(scene, camera);
+  if (rifle && rifle.visible && !far) { world.sky.layers.set(0); for (const l of world.lights) l.layers.enable(1); R.shadowMap.autoUpdate = false; R.autoClear = false; R.clearDepth(); camR.fov = 50; camR.aspect = camera.aspect; camR.updateProjectionMatrix(); camera.matrixWorld.decompose(camR.position, camR.quaternion, camR.scale); camR.updateMatrixWorld(); const bg = scene.fog; scene.fog = null; R.render(scene, camR); scene.fog = bg; R.autoClear = true; }
+  Post.out.uniforms.uV.value = S.ads > .9 ? .1 : .55; Post.finish();
 }
-let pr2 = 1; function resize() { W = innerWidth; H = innerHeight; camera.aspect = W / H; camera.updateProjectionMatrix(); renderer.setPixelRatio(pr); renderer.setSize(W, H, false); pr2 = Math.min(2, devicePixelRatio || 1); hud.width = W * pr2; hud.height = H * pr2; }
-// résolution adaptative : vise 45 images/s
-function quality(dt) { acc += dt; frames++; if (acc < 1.5) return; const f = frames / acc; acc = frames = 0; const n = f < 38 ? Math.max(.55, pr * .85) : f > 56 && pr < maxPr ? Math.min(maxPr, pr * 1.08) : pr; if (Math.abs(n - pr) > .02 && !document.hidden) { pr = n; resize(); } }
-pr = Math.min(1.25, maxPr); addEventListener('resize', resize); resize(); G.S = S; G.step = step; G.begin = m => { mode = Object.keys(MISSIONS).find(k => MISSIONS[k].includes(m)); begin(m); }; G.solve = solve; G.fire = fire; G.camera = camera; G.renderer = renderer;
-setTimeout(() => { try { poster(); menu(); show('menu'); } catch (e) { console.error(e); $('attenteNom').textContent = 'Impossible de démarrer la 3D sur cet appareil'; } if (!/[?&]test/.test(location.search)) requestAnimationFrame(tick); }, 30);
+// La toile garde une taille fixe ; seule l'image intermédiaire change de définition, et uniquement à la baisse.
+let pr2 = 1, rh = 1, scaleQ = coarse ? .9 : 1; function resize() { W = innerWidth; H = innerHeight; camera.aspect = W / H; camera.updateProjectionMatrix(); pr = Math.min(maxPr, coarse ? 1.3 : 1.5); renderer.setPixelRatio(pr); renderer.setSize(W, H, false); fit(); pr2 = Math.min(2, devicePixelRatio || 1); hud.width = W * pr2; hud.height = H * pr2; }
+function fit() { rh = Math.max(200, H * pr * scaleQ); Post.size(W * pr * scaleQ, rh); }
+function quality(dt) { if (document.hidden || dt >= .1 && !slow++) return; acc += dt; frames++; if (acc < 3) return; const f = frames / acc; acc = frames = 0; if (f < 32 && scaleQ > .5) { scaleQ = Math.max(.5, scaleQ * (f < 18 ? .7 : .84)); fit(); if (scaleQ < .75 && world.sun.shadow.mapSize.x > 2048) { world.sun.shadow.mapSize.setScalar(2048); world.sun.shadow.map?.dispose(); world.sun.shadow.map = null; } } } let slow = 0;
+addEventListener('resize', resize); resize(); G.S = S; G.step = step; G.begin = m => { mode = Object.keys(MISSIONS).find(k => MISSIONS[k].includes(m)); begin(m); }; G.solve = solve; G.fire = fire; G.camera = camera; G.renderer = renderer;
+loadAssets().then(() => { mats(); poster(); menu(); show('menu'); if (!/[?&]test/.test(location.search)) requestAnimationFrame(tick); }).catch(e => { console.error(e); $('attenteNom').textContent = 'Impossible de démarrer la 3D sur cet appareil'; });

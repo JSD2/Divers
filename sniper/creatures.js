@@ -1,12 +1,13 @@
 'use strict';
 // Animaux, personnages, cibles et arme : maillages générés + comportements.
 
+const LITE = coarse;
 const SPECIES = {
-  cerf:     { nom: 'Cerf',      H: 1.02, L: .74, rx: .215, ry: .27, neck: .62, nr: [.17, .1], up: .95, head: .4, hr: .09, ear: .19, tail: .13, top: '#7d5534', bot: '#a58462', leg: '#5d412b', mane: '#4d3423', antler: 1, v: 12, kg: 180 },
-  biche:    { nom: 'Biche',     H: .92, L: .66, rx: .18, ry: .235, neck: .56, nr: [.12, .07], up: .92, head: .35, hr: .075, ear: .2, tail: .13, top: '#8a6240', bot: '#c0a27c', leg: '#6d4e34', v: 12.5, kg: 100 },
+  cerf:     { nom: 'Cerf',      H: 1.02, L: .74, rx: .215, ry: .27, neck: .62, nr: [.17, .1], up: .95, head: .4, hr: .09, ear: .19, tail: .13, top: '#6f5138', bot: '#94795c', leg: '#5d412b', mane: '#4d3423', antler: 1, v: 12, kg: 180 },
+  biche:    { nom: 'Biche',     H: .92, L: .66, rx: .18, ry: .235, neck: .56, nr: [.12, .07], up: .92, head: .35, hr: .075, ear: .2, tail: .13, top: '#7d6045', bot: '#c0a27c', leg: '#6d4e34', v: 12.5, kg: 100 },
   chevreuil:{ nom: 'Chevreuil', H: .6, L: .43, rx: .125, ry: .155, neck: .36, nr: [.08, .05], up: 1.0, head: .22, hr: .055, ear: .14, tail: .03, top: '#7b5f45', bot: '#ad9474', leg: '#5f4733', antler: .33, rump: 1, v: 12, kg: 25 },
   sanglier: { nom: 'Sanglier',  H: .62, L: .66, rx: .2, ry: .29, neck: .2, nr: [.23, .17], up: -.05, head: .47, hr: .135, ear: .12, tail: .2, top: '#2f2822', bot: '#463a30', leg: '#231d19', boar: 1, v: 10, kg: 85 },
-  renard:   { nom: 'Renard',    H: .33, L: .29, rx: .075, ry: .085, neck: .14, nr: [.06, .05], up: .55, head: .19, hr: .05, ear: .085, tail: .42, top: '#b4602a', bot: '#e0d2c0', leg: '#33241c', dog: 1, v: 10, kg: 7 },
+  renard:   { nom: 'Renard',    H: .33, L: .29, rx: .075, ry: .085, neck: .14, nr: [.06, .05], up: .55, head: .19, hr: .05, ear: .085, tail: .42, top: '#a4612f', bot: '#e0d2c0', leg: '#33241c', dog: 1, v: 10, kg: 7 },
   chamois:  { nom: 'Chamois',   H: .66, L: .46, rx: .15, ry: .19, neck: .34, nr: [.1, .065], up: .95, head: .23, hr: .06, ear: .11, tail: .07, top: '#4a3a2d', bot: '#6b5644', leg: '#2b211a', horn: 1, mask: 1, v: 11.5, kg: 35 },
   loup:     { nom: 'Loup',      H: .62, L: .47, rx: .125, ry: .15, neck: .26, nr: [.13, .1], up: .5, head: .28, hr: .08, ear: .1, tail: .4, top: '#77716a', bot: '#b3aa9c', leg: '#a2998b', dog: 1, v: 12, kg: 38 },
 };
@@ -17,6 +18,15 @@ function mats() {
 }
 function mesh(geo, mat, parent, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo.build(), mat); m.castShadow = m.receiveShadow = true; m.position.set(x, y, z); parent.add(m); return m; }
 function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
+// pelage : coquilles superposées percées de mèches
+const FUR = LITE ? 9 : 16; let strand;
+function furry(geo, parent, len, comb = .7) {
+  const src = geo.build(), base = new THREE.Mesh(src, mats().fur); base.castShadow = base.receiveShadow = true; parent.add(base);
+  if (!strand) { const S = 256, d = new Uint8Array(S * S * 4), r = rng(4); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = (y * S + x) * 4; d[k] = r() * 255; d[k + 1] = 150 + r() * 105; d[k + 3] = 255; } strand = new THREE.DataTexture(d, S, S); strand.wrapS = strand.wrapT = THREE.RepeatWrapping; strand.magFilter = THREE.LinearFilter; strand.minFilter = THREE.LinearMipmapLinearFilter; strand.generateMipmaps = true; strand.anisotropy = 4; strand.needsUpdate = true; }
+  const g = new THREE.InstancedBufferGeometry(); for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); g.setIndex(src.index); const a = new Float32Array(FUR); for (let i = 0; i < FUR; i++) a[i] = (i + 1) / FUR; g.setAttribute('aS', new THREE.InstancedBufferAttribute(a, 1)); g.instanceCount = FUR;
+  const m = MATS['p' + len + comb] ??= (() => { const q = new THREE.MeshLambertMaterial({ vertexColors: true, map: strand, alphaTest: .5, alphaToCoverage: true }); q.onBeforeCompile = s => { s.uniforms.tN = { value: TEX.noise }; s.vertexShader = 'attribute float aS;varying float vS;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vS=aS; transformed+=normal*${len.toFixed(4)}*aS*(1.-.35*aS); transformed.y-=${(len * .55).toFixed(4)}*aS*aS; transformed.z-=${(len * comb).toFixed(4)}*aS;`); s.fragmentShader = '#undef OPAQUE\nvarying float vS;uniform sampler2D tN;\n' + s.fragmentShader.replace('#include <map_fragment>', `vec4 st=texture2D(map,vMapUv*vec2(1.6,1.1)); vec4 cl=texture2D(tN,vMapUv*vec2(.9,.45)); float tk=st.r*.8+cl.r*.3; diffuseColor.rgb*=(.75+1.25*vS)*(.72+.5*st.g)*(.8+.4*cl.g); diffuseColor.a=.5+(tk-vS*.93-.03)*3.;`).replace('#include <alphatest_fragment>', 'if(diffuseColor.a<.3)discard; diffuseColor.a=smoothstep(.3,.7,diffuseColor.a);'); }; q.customProgramCacheKey = () => 'fur' + len + comb; return q; })();
+  const f = new THREE.Mesh(g, m); f.receiveShadow = true; f.boundingSphere = src.boundingSphere; f.frustumCulled = false; f.visible = false; parent.add(f); return f;
+}
 const ang = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
 
 // intersection segment / ellipsoïde axé (centre c, rayons r) dans un repère local
@@ -52,16 +62,15 @@ class Animal extends Actor {
   }
   get label() { return this.S.nom + (this.points ? ` ${this.points} cors` : ''); }
   build(S) {
-    const M = mats(), { H, L, rx, ry } = S, col = { top: S.top, bot: S.bot }; const body = this.body = pivot(this.g, 0, H, 0);
+    const M = mats(), F = S.boar ? .05 : S.dog ? .038 : S.mask ? .024 : .016 * Math.sqrt(S.H), furs = this.furs = [], { H, L, rx, ry } = S, col = { top: S.top, bot: S.bot }; const body = this.body = pivot(this.g, 0, H, 0);
     const prof = S.boar ? [[-1, .3, .3, -.1], [-.88, .68, .66, -.02], [-.55, .92, .86, 0], [-.1, .98, .95, .02], [.35, 1.02, 1.08, .06], [.7, .98, 1.02, .05], [.98, .8, .74, 0]] : [[-1, .3, .32, .05], [-.9, .72, .7, .03], [-.62, .96, .93, .02], [-.15, .95, .88, -.02], [.3, 1.02, 1.0, -.02], [.65, .9, 1.02, .02], [.92, .62, .78, .08], [1.05, .3, .42, .14]];
     const b = new Geo().loft(prof.map(p => [p[3] * ry * 2, p[0] * L, p[1] * rx, p[2] * ry]), { ...col, seg: 18, sub: 4 });
     if (S.tail > .3) b.loft([[ry * .4, -L * .92, .03, .03], [ry * .1, -L - S.tail * .35, .055, .055], [-ry * .5, -L - S.tail * .7, .06, .06], [-ry * .9, -L - S.tail, .012, .012]], { top: S.top, bot: S.bot, seg: 8 });
     else b.loft([[ry * .55, -L * .93, .028, .028], [ry * .2, -L - S.tail * .3, .026, .026], [-ry * .1, -L - S.tail * .5, .01, .01]], { ...col, seg: 6, sub: 2 });
     if (S.rump || S.antler === 1 || S.nom === 'Biche') b.add(new THREE.SphereGeometry(1, 12, 8), trs(0, ry * .12, -L * .82).scale(V3(rx * .72, ry * .68, L * .2)), S.rump ? '#e9e0d0' : '#cdb48c');
     if (S.boar) for (let i = 0; i < 26; i++) { const z = lerp(-.3, .95, i / 25) * L, y = ry * (1.02 - .3 * ((z / L - .4) ** 2)) + .02; b.rod(V3(0, y - .03, z), V3((i % 3 - 1) * .015, y + .06, z - .05), .012, .002, '#1c1714', 4); }
-    mesh(b, M.fur, body);
-    this.neck = pivot(body, 0, S.boar ? .02 : ry * .42, L * (S.boar ? .84 : .8)); const [n0, n1] = S.nr;
-    const nk = new Geo().loft([[-n0 * .35, -n0 * .7, n0 * .85, n0 * 1.15], [-n0 * .1, S.neck * .2, n0 * .8, n0 * 1.08], [0, S.neck * .6, lerp(n0, n1, .62), lerp(n0, n1, .5) * 1.1], [0, S.neck, n1, n1 * 1.05], [0, S.neck + n1 * .4, n1 * .7, n1 * .7]], { top: S.mane || S.top, bot: S.mane || S.bot, seg: 14 }); mesh(nk, M.fur, this.neck);
+    furs.push(furry(b, body, F)); this.neck = pivot(body, 0, S.boar ? .02 : ry * .42, L * (S.boar ? .84 : .8)); const [n0, n1] = S.nr;
+    const nk = new Geo().loft([[-n0 * .35, -n0 * .7, n0 * .85, n0 * 1.15], [-n0 * .1, S.neck * .2, n0 * .8, n0 * 1.08], [0, S.neck * .6, lerp(n0, n1, .62), lerp(n0, n1, .5) * 1.1], [0, S.neck, n1, n1 * 1.05], [0, S.neck + n1 * .4, n1 * .7, n1 * .7]], { top: S.mane || S.top, bot: S.mane || S.bot, seg: 14 }); furs.push(furry(nk, this.neck, S.mane ? .05 : F * 1.1));
     this.head = pivot(this.neck, 0, n1 * .15, S.neck); const hl = S.head, r = S.hr, hd = new Geo();
     hd.loft(S.boar ? [[.01, -r * .7, r * .7, r * .9], [.02, r * .2, r * .95, r * 1.1], [0, hl * .4, r * .72, r * .8], [-.03, hl * .72, r * .43, r * .48], [-.035, hl * .95, r * .36, r * .38], [-.035, hl, r * .36, r * .36]] : [[0, -r * .8, r * .6, r * .7], [.005, 0, r * .95, r * 1.05], [0, hl * .3, r * .88, r * .92], [-r * .16, hl * .6, r * .55, r * .6], [-r * .26, hl * .86, r * .42, r * .44], [-r * .3, hl, r * .25, r * .27]], { top: S.mask ? '#d9c7a4' : S.top, bot: S.bot, seg: 14 });
     hd.add(new THREE.SphereGeometry(1, 10, 8), trs(0, S.boar ? -.035 : -r * .2, hl * .985).scale(V3(r * (S.boar ? .37 : .26), r * (S.boar ? .37 : .2), r * .16)), S.boar ? '#4b3a35' : '#17120f');
@@ -74,12 +83,12 @@ class Animal extends Actor {
       if (S.horn) { let p = V3(s * .022, r * .8, .02); for (const d of [[.004, .07, .015], [.008, .06, .005], [.012, .035, -.025], [.006, -.012, -.035]]) { const n = p.clone().add(V3(s * d[0], d[1], d[2])); hd.rod(p, n, .012, .01, '#1b1613', 6); p = n; } }
       if (S.antler) this.antler(hd, s, S.antler, r);
     }
-    mesh(hd, M.fur, this.head);
+    const hs = new Geo(); hs.loft(S.boar ? [[.01, -r * .7, r * .7, r * .9], [.02, r * .2, r * .95, r * 1.1], [0, hl * .4, r * .72, r * .8], [-.03, hl * .72, r * .43, r * .48]] : [[0, -r * .8, r * .6, r * .7], [.005, 0, r * .95, r * 1.05], [0, hl * .3, r * .88, r * .92], [-r * .16, hl * .6, r * .55, r * .6]], { top: S.mask ? '#d9c7a4' : S.top, bot: S.bot, seg: 14 }); mesh(hd, M.fur, this.head); const hf = furry(hs, this.head, F * .4); furs.push(hf);
     // pattes : hanche + jarret
     this.legs = []; const lu = H * .5, ll = H * .5, k = H < .4 ? .75 : 1;
     for (const [s, f] of [[1, 1], [-1, 1], [1, 0], [-1, 0]]) {
       const hip = pivot(this.g, s * rx * .55, H, f ? L * .6 : -L * .68), u = new Geo(), w = rx * (S.boar ? .5 : .52);
-      u.loft(f ? [[ry * .1, 0, w * .75, ry * .62], [-ry * .6, 0, w * .75, ry * .5], [-lu * .72, .01, w * .4, w * .5], [-lu, 0, w * .27, w * .3]] : [[ry * .2, .02, w * .8, ry * .8], [-ry * .5, .03, w * .8, ry * .72], [-lu * .68, -.01, w * .42, w * .62], [-lu, -L * .12, w * .25, w * .32]], { top: S.top, bot: S.leg, seg: 10 }); mesh(u, M.fur, hip);
+      u.loft(f ? [[ry * .1, 0, w * .75, ry * .62], [-ry * .6, 0, w * .75, ry * .5], [-lu * .72, .01, w * .4, w * .5], [-lu, 0, w * .27, w * .3]] : [[ry * .2, .02, w * .8, ry * .8], [-ry * .5, .03, w * .8, ry * .72], [-lu * .68, -.01, w * .42, w * .62], [-lu, -L * .12, w * .25, w * .32]], { top: S.top, bot: S.leg, seg: 10 }); furs.push(furry(u, hip, F * .5, .2));
       const kn = pivot(hip, 0, -lu, f ? 0 : -L * .12), l = new Geo(); l.loft([[.01, 0, w * .25, w * .3], [-ll * .35, f ? 0 : .015, w * .16, w * .19], [-ll * .8, f ? 0 : .03, w * .15, w * .17], [-ll * .92, f ? .012 : .045, w * .2, w * .22]].map(a => [a[0], a[1], Math.max(a[2], .011 * k), Math.max(a[3], .012 * k)]), { top: S.leg, seg: 8 });
       l.loft([[-ll * .9, f ? .01 : .04, w * .2, w * .24], [-ll, f ? .03 : .06, w * .25, w * .34]], { top: '#15100d', seg: 8, sub: 1 }); mesh(l, M.fur, kn); this.legs.push({ hip, kn, f, s });
     }
@@ -99,6 +108,7 @@ class Animal extends Actor {
       p = n; w = w2;
     });
   }
+  fur(d) { const v = d < (LITE ? 14 : 34); if (v !== this.furOn) { this.furOn = v; for (const f of this.furs) f.visible = v; } }
   pose(v, dt) {
     const S = this.S, run = smooth(2, 7, v), fr = v < .05 ? 0 : lerp(1.15, 1.5, run) * TAU / (S.H * lerp(1.5, 4.4, run)) * v / 1.5; this.ph += fr * dt; const amp = v < .05 ? 0 : lerp(.38, .85, run);
     for (const l of this.legs) {
@@ -163,12 +173,12 @@ class Human extends Actor {
   get label() { return this.R.nom; }
   build(R) {
     const M = mats(), b = this.root = pivot(this.g, 0, 0, 0), T = this.torso = pivot(b, 0, .93, 0), t = new Geo(), skin = '#b98d6f', c = R.coat;
-    t.loft([[R.long ? -.42 : -.12, 0, .2, .15], [-.05, 0, .175, .125], [.12, 0, .165, .12], [.32, .01, .2, .135], [.44, 0, .212, .13], [.525, -.01, .165, .095], [.58, -.01, .07, .07]], { top: c, seg: 16 }); if (!R.civil) t.box(0, .3, .115, .3, .26, .09, '#4a4b38'); t.loft([[-.03, 0, .182, .132], [.03, 0, .182, .132]], { top: '#2b261f', seg: 16, sub: 1 }); if (R.civil) for (const y of [.12, .3]) t.loft([[y, .005, .195, .137], [y + .05, .005, .2, .14]], { top: '#e8e6d0', seg: 16, sub: 1 }); if (R.gun) t.box(0, .28, -.19, .3, .4, .16, '#55573f'); mesh(t, M.cloth, T);
+    t.loft([[R.long ? -.42 : -.12, 0, .2, .15], [-.05, 0, .175, .125], [.12, 0, .165, .12], [.32, .01, .2, .135], [.44, 0, .212, .13], [.525, -.01, .165, .095], [.58, -.01, .07, .07]], { top: c, seg: 16 }); if (!R.civil) t.box(0, .3, .115, .3, .26, .09, '#4a4b38'); t.loft([[-.03, 0, .182, .132], [.03, 0, .182, .132]], { top: '#2b261f', seg: 16, sub: 1 }); if (R.civil) for (const y of [.12, .3]) t.loft([[y, .005, .195, .137], [y + .05, .005, .2, .14]], { top: '#e8e6d0', seg: 16, sub: 1 }); if (R.gun) t.box(0, .28, -.19, .3, .4, .16, '#55573f'); mesh(t, R.civil ? M.plain : M.cloth, T);
     const H = this.headP = pivot(T, 0, .6, .01), h = new Geo(); h.loft([[-.06, -.01, .055, .055], [.02, 0, .058, .065], [.06, .012, .07, .088], [.13, .008, .079, .1], [.2, 0, .074, .092], [.245, -.01, .035, .05]], { top: skin, seg: 14 }); h.add(new THREE.SphereGeometry(.018, 6, 5), trs(0, .11, .11), skin); for (const s of [-1, 1]) h.add(new THREE.SphereGeometry(.0115, 6, 5), trs(s * .031, .14, .094), '#1a1512'); mesh(h, M.plain, H);
     const k = new Geo(), dome = (r, y, col, a = 1.75, sx = 1, sz = 1.15) => k.add(new THREE.SphereGeometry(r, 18, 10, 0, TAU, 0, a), trs(0, y, 0).scale(V3(sx, 1, sz)), col);
     if (R.hat === 'casque') { dome(.118, .15, '#5a5c42'); k.cyl(0, .13, 0, .128, .12, .025, '#5a5c42', 0, 0, 0, 18); } if (R.hat === 'chantier') { dome(.115, .16, '#f0ede2', 1.6); k.cyl(0, .16, .03, .14, .13, .015, '#f0ede2', 0, 0, 0, 18); }
     if (R.hat === 'beret') k.add(new THREE.SphereGeometry(.13, 18, 10), trs(.03, .215, -.005, 0, 0, -.22).scale(V3(1.08, .36, 1.12)), '#b3121d'); if (R.hat === 'capuche') { dome(.13, .12, c, 2.1); k.loft([[-.08, -.02, .11, .1], [.06, -.03, .115, .11]], { top: c, seg: 14 }); } mesh(k, M.plain, H);
-    this.arms = []; for (const s of [-1, 1]) { const sh = pivot(T, s * .2, .455, 0), a = new Geo(); a.loft([[.055, 0, .045, .055], [-.02, 0, .068, .072], [-.2, 0, .052, .056], [-.29, 0, .045, .048]], { top: c, seg: 10 }); mesh(a, M.cloth, sh); const el = pivot(sh, 0, -.28, 0), f = new Geo(); f.loft([[.02, 0, .046, .049], [-.12, 0, .043, .045], [-.24, 0, .033, .034]], { top: c, seg: 10 }); f.loft([[-.23, 0, .03, .034], [-.29, .01, .036, .042], [-.345, .015, .018, .026]], { top: R.civil ? skin : '#2f2c26', seg: 8 }); mesh(f, M.cloth, el); this.arms.push({ sh, el, s }); }
+    this.arms = []; for (const s of [-1, 1]) { const sh = pivot(T, s * .186, .455, 0), a = new Geo(); a.loft([[.055, 0, .045, .055], [-.02, 0, .068, .072], [-.2, 0, .052, .056], [-.29, 0, .045, .048]], { top: c, seg: 10 }); mesh(a, R.civil ? M.plain : M.cloth, sh); const el = pivot(sh, 0, -.28, 0), f = new Geo(); f.loft([[.02, 0, .046, .049], [-.12, 0, .043, .045], [-.24, 0, .033, .034]], { top: c, seg: 10 }); f.loft([[-.23, 0, .03, .034], [-.29, .01, .036, .042], [-.345, .015, .018, .026]], { top: R.civil ? skin : '#2f2c26', seg: 8 }); mesh(f, R.civil ? M.plain : M.cloth, el); this.arms.push({ sh, el, s }); }
     this.legs = []; for (const s of [-1, 1]) { const hip = pivot(b, s * .095, .93, 0), a = new Geo(); a.loft([[.03, 0, .09, .11], [-.1, 0, .09, .105], [-.3, .01, .07, .078], [-.45, .01, .056, .062]], { top: R.pants, seg: 10 }); mesh(a, M.cloth, hip); const kn = pivot(hip, 0, -.45, .01), f = new Geo(); f.loft([[.02, 0, .056, .062], [-.14, -.012, .056, .064], [-.32, 0, .045, .048]], { top: R.pants, seg: 10 }); f.loft([[-.28, 0, .05, .054], [-.4, 0, .046, .055], [-.44, .02, .05, .09], [-.475, .045, .05, .135]], { top: '#221c17', seg: 10, sub: 2 }); mesh(f, M.cloth, kn); this.legs.push({ hip, kn, s }); }
     if (R.gun) { this.gun = pivot(T, .02, .22, .2); const g = new Geo(); g.box(0, 0, 0, .045, .075, .34, '#2a2a28'); g.box(0, -.035, -.27, .04, .1, .24, '#3a3026'); g.cyl(0, .012, .36, .012, .01, .42, '#1e1e1d', Math.PI / 2); g.box(0, -.12, .06, .03, .17, .06, '#222'); g.box(0, .005, .24, .05, .05, .22, '#3a3026'); g.cyl(0, .07, .02, .024, .024, .24, '#1a1a1a', Math.PI / 2); mesh(g, M.plain, this.gun); }
     this.zones = [['tete', V3(0, .12, 0), V3(.1, .15, .12), H], ['torse', V3(0, .24, 0), V3(.215, .34, .16), T], ['corps', V3(0, 0, 0), V3(.18, .22, .15), T]]; for (const l of this.legs) this.zones.push(['jambe', V3(0, -.2, 0), V3(.085, .28, .1), l.hip], ['jambe', V3(0, -.2, 0), V3(.06, .28, .08), l.kn]); for (const a of this.arms) this.zones.push(['bras', V3(0, -.14, 0), V3(.06, .2, .065), a.sh], ['bras', V3(0, -.15, 0), V3(.045, .2, .05), a.el]);
@@ -222,15 +232,16 @@ const WEAPONS = {
   r300: { nom: 'Chasse .300 WM', court: '.300', v0: 940, k: .00072, m: 11.7, mag: 3, zoom: [3, 12], stock: '#8a5a33', wood: 1, recul: 1.35, desc: 'Crosse noyer, légère et rapide' },
   r7x64: { nom: 'Chasse 7×64', court: '7×64', v0: 850, k: .00076, m: 10.5, mag: 4, zoom: [2.5, 10], stock: '#6e4427', wood: 1, recul: .9, desc: 'Classique des forêts françaises' },
 };
+// fusil photogrammétrique (Poly Haven, CC0) ; la crosse prend la teinte de l'arme choisie
 function buildRifle(W) {
-  const M = mats(), g = new THREE.Group(), s = new Geo(), m = new Geo(), c = W.stock, dk = W.wood ? '#23272b' : '#2b2c2a';
-  s.loft([[-.075, .43, .02, .062], [-.07, .36, .021, .06], [-.052, .2, .022, .04], [-.05, .08, .021, .027], [-.036, .0, .026, .03], [-.032, -.12, .028, .03], [-.03, -.32, .025, .025], [-.026, -.5, .02, .02], [-.024, -.54, .012, .013]], { top: c, seg: 16, uv: 1 }); s.loft([[-.045, .11, .017, .025], [-.095, .135, .017, .024], [-.14, .155, .014, .02]], { top: c, seg: 12, uv: 1 }); s.box(0, -.078, .436, .036, .125, .016, '#1b1a19');
-  m.cyl(0, .0, -.06, .017, .017, .28, dk, Math.PI / 2, 0, 0, 20); m.cyl(0, .001, -.5, .0135, .0095, .64, dk, -Math.PI / 2, 0, 0, 18); if (!W.wood) { m.cyl(0, .001, -.86, .015, .015, .1, dk, Math.PI / 2, 0, 0, 16); for (let i = 0; i < 3; i++) m.box(0, .001, -.835 - i * .024, .034, .009, .008, '#111'); } else m.box(0, .017, -.79, .003, .014, .02, '#c7a14a');
-  m.box(0, -.066, -.02, .026, .05, .08, '#1c1c1b'); for (const z of [.045, .1]) m.box(0, -.07 - (z > .06 ? .0 : .012), z - .01, .008, .03, .004, '#1a1a19'); m.box(0, -.09, .062, .008, .004, .07, '#1a1a19');
-  const y = .058; m.cyl(0, y, -.02, .0135, .0135, .3, '#141414', Math.PI / 2, 0, 0, 20); m.cyl(0, y, -.2, .0145, .029, .07, '#141414', -Math.PI / 2, 0, 0, 24); m.cyl(0, y, -.265, .029, .029, .07, '#141414', Math.PI / 2, 0, 0, 24); m.cyl(0, y, .15, .015, .022, .05, '#141414', Math.PI / 2, 0, 0, 24); m.cyl(0, y, .2, .022, .022, .06, '#141414', Math.PI / 2, 0, 0, 24); m.cyl(0, y + .024, 0, .013, .013, .026, '#1a1a1a', 0, 0, 0, 18); m.cyl(.024, y, 0, .013, .013, .026, '#1a1a1a', 0, 0, Math.PI / 2, 18); for (const z of [-.09, .08]) m.box(0, .03, z, .024, .034, .022, '#1a1a1a');
-  if (!W.wood) for (const q of [-1, 1]) m.rod(V3(q * .012, -.05, -.47), V3(q * .035, -.05, -.3), .005, .005, '#222');
-  mesh(s, W.wood ? M.walnut : M.cloth, g); mesh(m, M.steel, g); const lens = new THREE.Mesh(new THREE.CircleGeometry(.0205, 24), new THREE.MeshStandardMaterial({ color: '#1b2c4a', roughness: .05, metalness: .6 })); lens.position.set(0, y, .2305); g.add(lens);
-  const b = g.bolt = pivot(g, 0, 0, .1), bo = new Geo(); bo.cyl(0, 0, .02, .0115, .0115, .09, '#9b9b98', Math.PI / 2, 0, 0, 14); bo.rod(V3(.01, 0, .03), V3(.06, -.02, .045), .005, .0045, '#9b9b98', 8); bo.add(new THREE.SphereGeometry(.0115, 12, 8), trs(.066, -.022, .047), '#222'); mesh(bo, M.steel, b);
+  const M = mats(), g = new THREE.Group(), m = new Geo(), b = g.bolt = pivot(g, 0, .0227, .1), key = W.stock, tint = (n) => MATS['fusil' + n + key] ??= (() => {
+    const k = 'fusil_' + n, q = new THREE.MeshStandardMaterial({ map: TEX[k], roughnessMap: TEX[k + '_arm'], metalnessMap: TEX[k + '_arm'], roughness: 1, metalness: 1, normalMap: TEX[k + '_n'], normalScale: new THREE.Vector2(1, -1), envMap: MATS.steel.envMap, envMapIntensity: 1 }); q.metalLit = true;
+    if (!W.wood && !/acces/.test(n)) { q.onBeforeCompile = s => { s.uniforms.uS = { value: new THREE.Color(key) }; s.fragmentShader = 'uniform vec3 uS;\n' + s.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n { float l=dot(diffuseColor.rgb,vec3(.33)); diffuseColor.rgb=mix(uS*(.55+l*3.2),diffuseColor.rgb,smoothstep(.25,.6,metalnessFactor)); }'); }; q.customProgramCacheKey = () => 'crosse'; } return q; })();
+  for (const p of ASSETS.fusil) {
+    if (p.nom === 'wrap' && !W.wood) continue; const glass = /glass/.test(p.mat), e = p.g ??= unpack(p), o = new THREE.Mesh(e, glass ? (MATS.verre ??= new THREE.MeshStandardMaterial({ color: '#16243c', roughness: .06, metalness: .8, envMap: MATS.steel.envMap })) : tint(p.mat)), par = /bolt_/.test(p.nom) ? b : g; o.rotation.y = Math.PI / 2;
+    o.position.set(0, -.028, -.22).sub(par.position); par.add(o);
+  }
+  if (!W.wood) { m.cyl(0, .0227, -.85, .014, .014, .11, '#26282a', Math.PI / 2, 0, 0, 20); for (let i = 0; i < 3; i++) m.box(0, .0227, -.825 - i * .026, .031, .009, .009, '#0c0c0c'); for (const q of [-1, 1]) m.rod(V3(q * .012, -.02, -.5), V3(q * .035, -.03, -.32), .005, .005, '#222'); mesh(m, M.steel, g); }
   // main d'appui et main de tir gantées
   const h = new Geo(), gl = W.wood ? '#5b4a35' : '#33352c', sl = W.wood ? '#4b5236' : '#5a5e42'; h.loft([[-.075, -.36, .034, .025], [-.072, -.29, .038, .03], [-.1, -.22, .034, .034], [-.14, -.12, .04, .04]], { x: -.012, top: gl, seg: 12 }); h.loft([[-.13, -.15, .046, .046], [-.22, .06, .055, .055], [-.34, .3, .065, .065]], { x: -.03, top: sl, seg: 12 }); h.loft([[-.055, .06, .032, .02], [-.085, .12, .036, .034], [-.14, .19, .037, .037]], { x: .008, top: gl, seg: 12 }); h.loft([[-.13, .18, .045, .045], [-.24, .4, .06, .06], [-.3, .55, .066, .066]], { x: .03, top: sl, seg: 12 }); mesh(h, M.fur, g);
   g.traverse(o => { o.castShadow = false; o.frustumCulled = false; }); return g;

@@ -1,0 +1,28 @@
+<!DOCTYPE html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"/t160/package/build/three.module.js","three/addons/":"/t160/package/examples/jsm/"}}</script>
+<script type="module">
+// Prépare assets.js : arbres ez-tree simplifiés, rochers photogrammétrés, textures photo. Voir bake.js.
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'; import { Tree } from '/dgreenheckez-tree/package/build/ez-tree.es.js';
+const P = '/dgreenheckez-tree/package/src/', b64 = a => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
+function pack(g, H) { // positions en 1/8000 de la hauteur
+  const p = g.attributes.position, n = g.attributes.normal, t = g.attributes.uv, N = p.count, a = new Int16Array(N * 3), b = new Int8Array(N * 3), c = new Int16Array(N * 2); for (let i = 0; i < N; i++) { a.set([p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.max(-32767, Math.min(32767, Math.round(v / H * 8000)))), i * 3); b.set([n.getX(i), n.getY(i), n.getZ(i)].map(v => Math.round(v * 127)), i * 3); c.set([t.getX(i), t.getY(i)].map(v => Math.max(-32767, Math.min(32767, Math.round(v * 1024)))), i * 2); }
+  const I = g.index.array; return { p: b64(a), n: b64(b), u: b64(c), i: b64(N < 65536 ? new Uint16Array(I) : new Uint32Array(I)), v: N, t: I.length / 3 };
+}
+function tree(preset, seed, mod) {
+  const t = new Tree(); t.loadPreset(preset); t.options.seed = seed; mod(t.options); t.generate(); const bb = new THREE.Box3().setFromBufferAttribute(t.branchesMesh.geometry.attributes.position), H = bb.max.y; return { b: pack(t.branchesMesh.geometry, H), l: pack(t.leavesMesh.geometry, H) };
+}
+const o3 = (o, a) => a.forEach((v, i) => o[i] = v), out = { trees: {}, rocks: [], img: {} };
+const pine = (s, sm) => [tree('Pine Medium', s, o => { o3(o.branch.sections, [10, 4]); o3(o.branch.segments, [8, 3]); o.leaves.count = 15; o.leaves.size = 2.15; if (sm) { o.branch.length[1] *= .8; } }), tree('Pine Medium', s, o => { o3(o.branch.sections, [4, 1]); o3(o.branch.segments, [5, 3]); o.leaves.count = 6; o.leaves.size = 3.7; o.leaves.billboard = 'single'; if (sm) { o.branch.length[1] *= .8; } })];
+const oak = (p, s) => [tree(p, s, o => { o3(o.branch.sections, [7, 4, 2, 1]); o3(o.branch.segments, [8, 5, 3, 3]); o.leaves.count = 9; o.leaves.size *= 1.4; }), tree(p, s, o => { o3(o.branch.sections, [4, 2, 1, 1]); o3(o.branch.segments, [5, 3, 3, 3]); o.leaves.count = 4; o.leaves.size *= 2.3; o.leaves.billboard = 'single'; })];
+try {
+  out.trees = { pin1: pine(13977), pin2: pine(4242, 1), chene: oak('Oak Medium', 35729), frene: oak('Ash Medium', 511), tremble: oak('Aspen Medium', 77), buisson: [tree('Bush 1', 9, o => { o.leaves.count = Math.max(3, o.leaves.count * .5 | 0); o.leaves.size *= 1.35; })] };
+  const d = new DRACOLoader().setDecoderPath('/t160/package/examples/jsm/libs/draco/'), L = new GLTFLoader().setDRACOLoader(d);
+  for (const k of [1, 2, 3]) { const g = await L.loadAsync(P + `app/public/rock${k}.glb`); g.scene.updateMatrixWorld(true); let m; g.scene.traverse(o => { if (o.isMesh) m = o; }); const q = m.geometry.clone().applyMatrix4(m.matrixWorld); const G = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'uv']) { const s = q.attributes[a], f = new Float32Array(s.count * s.itemSize); for (let i = 0; i < s.count; i++) for (let j = 0; j < s.itemSize; j++) f[i * s.itemSize + j] = s.getComponent(i, j); G.setAttribute(a, new THREE.BufferAttribute(f, s.itemSize)); } G.setIndex(q.index); G.computeBoundingBox(); const r = G.boundingBox.max.y - G.boundingBox.min.y; out.rocks.push(pack(G, r)); if (k === 1) for (const [n, t] of [['roche', m.material.map], ['rocheN', m.material.normalMap]]) out.img[n] = enc(t.image, 512, 'image/jpeg', .85); }
+  function enc(im, s, type, q, f) { const c = document.createElement('canvas'); c.width = c.height = s; const x = c.getContext('2d'); x.drawImage(im, 0, 0, s, s); if (f) f(x, s); return c.toDataURL(type, q); }
+  const load = u => new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = j; i.src = u; });
+  for (const [n, f, s] of [['herbe', 'app/public/grass.jpg', 1024], ['terre', 'app/public/dirt_color.jpg', 1024], ['terreN', 'app/public/dirt_normal.jpg', 512], ['chene', 'lib/assets/bark/oak_color_1k.jpg', 512], ['cheneN', 'lib/assets/bark/oak_normal_1k.jpg', 512], ['pin', 'lib/assets/bark/pine_color_1k.jpg', 512], ['pinN', 'lib/assets/bark/pine_normal_1k.jpg', 512]]) out.img[n] = enc(await load(P + f), s, 'image/jpeg', .84);
+  for (const n of ['ash', 'aspen', 'oak', 'pine']) out.img['f_' + n] = enc(await load(P + `lib/assets/leaves/${n}_color.png`), 512, 'image/webp', .85);
+  { const g = await L.loadAsync(P + 'app/public/grass.glb'); let m; g.scene.traverse(o => { if (o.isMesh) m = o; }); out.img.touffe = enc(m.material.map.image, 512, 'image/webp', .85); }
+  window.res = JSON.stringify(out); window.stat = Object.entries(out.trees).map(([k, v]) => k + ' ' + v.map(q => q.b.t + '+' + q.l.t).join(' | ')).join('\n') + '\nrochers ' + out.rocks.map(r => r.t);
+} catch (e) { window.err = e.stack; }
+window.done = 1;
+</script>
