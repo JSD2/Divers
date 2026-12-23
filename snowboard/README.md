@@ -9,6 +9,7 @@ Les navigateurs ne donnent accès aux capteurs de mouvement qu'en HTTPS (ou sur 
   (le lac gelé, au kilomètre 1, est un vrai miroir : la scène est rendue une seconde fois par une caméra symétrique)
 - `js/rider.js` : corps, articulations et matériel du snowboardeur et du skieur
 - `js/jeu.js` : capteurs, physique, caméra, neige projetée, son, rendu réaliste, interface
+- `js/pieces.js` : casque, masque, visage, gants et chaussures sculptés
 - `js/rivaux.js` : mode cross, adversaires, contacts et coups
 - `js/three.min.js` : three.js r160 (licence MIT)
 

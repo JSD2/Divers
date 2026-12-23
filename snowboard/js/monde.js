@@ -121,7 +121,7 @@ let GRAIN = { value: null }; // partagé avec le tissu des vêtements
 class Monde {
   constructor(scene, renderer) {
     this.scene = scene; this.renderer = renderer;
-    this.U = { t: { value: 0 }, grain: { value: grainTexture() }, sunDir: { value: new V3() }, sunC: { value: new THREE.Color() }, haze: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, cloud: { value: 0 } };
+    CIEL = this.U = { t: { value: 0 }, grain: { value: grainTexture() }, sunDir: { value: new V3() }, sunC: { value: new THREE.Color() }, haze: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, cloud: { value: 0 } };
     GRAIN.value = this.U.grain.value;
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true;
     const s = this.sun.shadow; s.mapSize.set(2048, 2048); Object.assign(s.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 420 }); s.bias = -.0006; s.normalBias = .05; s.radius = 3;
