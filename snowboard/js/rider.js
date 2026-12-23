@@ -209,7 +209,8 @@ add(f, piece('sangles', pc, M), dur).position.y = .113;
         const q = D > 0 ? P.anR : P.anL, va = smooth(.22, .64, f0); q.lerp(new V3(.27, .10 + .10 * Math.sin(Math.PI * clamp(f0 / .22, 0, 1)) + .12 * smooth(.62, .8, f0), D * lerp(-.08, .56, va)), pied);
       }
       const ph = .10 + .20 * pied + .60 * c + .25 * s.tuck + .24 * s.heel - .26 * s.toe; up = new V3(Math.sin(ph) + inertie, Math.cos(ph), -.10 * D - .12 * s.tuck * D + .10 * pr * D);
-      tw = D * (.52 + .25 * s.tuck + .22 * s.heel - .20 * s.toe - .3 * s.br) - .30 * s.st - clamp((o.w || 0) * .11, -.6, .6) * s.air; face = new V3(Math.cos(tw), 0, -Math.sin(tw));
+      tw = D * (.52 + .25 * s.tuck + .22 * s.heel - .20 * s.toe - .3 * s.br) - .30 * s.st - clamp((o.w || 0) * .11, -.6, .6) * s.air; if (this.surf) { tw += D * (.34 - .30 * s.air); up.z -= .10 * D; P.pel.z -= .03 * D; P.pel.x -= .03 * c; } // le surfeur regarde où il va
+      face = new V3(Math.cos(tw), 0, -Math.sin(tw));
     }
     // bras qui frappe et rotation du buste
     let main = 0, phi = 0; if (A) { const lx = Math.cos(tw), lz = -Math.sin(tw), av = cote.x * lx + cote.z * lz, lt = cote.x * lz - cote.z * lx; phi = Math.atan2(lt, av); main = Math.abs(lt) < .35 ? (D > 0 ? 1 : -1) : Math.sign(lt); A.main ||= main; main = A.main; }
@@ -219,11 +220,11 @@ add(f, piece('sangles', pc, M), dur).position.y = .113;
     face.set(Math.cos(tw), 0, -Math.sin(tw)).addScaledVector(up, -face.dot(up)).normalize(); face.addScaledVector(up, -face.dot(up)).normalize(); const L = new V3().crossVectors(up, face);
     const bt = ski ? tw * .25 : tw * .42, hl = new V3(-Math.sin(bt), 0, -Math.cos(bt)); // le bassin suit le buste, avec retard
     P.hiL.copy(P.pel).addScaledVector(hl, .095); P.hiR.copy(P.pel).addScaledVector(hl, -.095); P.hiL.y -= .03; P.hiR.y -= .03; if (ski) { P.hiL.y += Math.sin(s.ln) * .03; P.hiR.y -= Math.sin(s.ln) * .03; }
-    P.nek.copy(P.che).addScaledVector(up, .10).addScaledVector(face, .02);
+    P.nek.copy(P.che).addScaledVector(up, this.surf ? .095 : .10).addScaledVector(face, this.surf ? .035 + .03 * c : .02);
     P.shL.copy(P.che).addScaledVector(up, -.015).addScaledVector(L, .18); P.shR.copy(P.che).addScaledVector(up, -.015).addScaledVector(L, -.18);
     if (A && !ep) P[main > 0 ? 'shL' : 'shR'].addScaledVector(cote, .07 * det).addScaledVector(up, .02 * det);
     if (ski) { const e = Math.sin(s.ln) * .55; this.limb(P.hiL, P.anL, .4125, .4022, new V3(1, .1, e - .05), P.knL, P.anL); this.limb(P.hiR, P.anR, .4125, .4022, new V3(1, .1, e + .05), P.knR, P.anR); }
-    else { const e = .10 * s.toe - .08 * s.heel; this.limb(P.hiL, P.anL, .4125, .4022, new V3(1, .1, -.38 + e), P.knL, P.anL); this.limb(P.hiR, P.anR, .4125, .4022, new V3(1, .1, .34 - e), P.knR, P.anR); }
+    else { const e = .10 * s.toe - .08 * s.heel; this.limb(P.hiL, P.anL, .4125, .4022, new V3(1, .1, -.38 + e), P.knL, P.anL); this.limb(P.hiR, P.anR, .4125, .4022, new V3(1, .1, (this.surf ? -.22 : .34) - e), P.knR, P.anR); }
     P.ftL.copy(P.anL); P.ftR.copy(P.anR); P.ftL.y -= .09; P.ftR.y -= .09;
     this.board.position.set(0, 0, 0); this.board.quaternion.identity();
     if (ski) this.skis.forEach((q, i) => { const a = i ? P.anR : P.anL, l = a.y - .125; q.position.set(a.z, .002 + Math.abs(Math.sin(s.ln)) * .05 + l, -a.x); q.rotation.set(l * 1.4, (i ? -1 : 1) * l * .8, -s.ln * .9); });
@@ -237,6 +238,9 @@ add(f, piece('sangles', pc, M), dur).position.y = .113;
       else { // main avant au-dessus de la spatule, main arrière en balancier
         T.addScaledVector(L, sd * (.25 + .12 * s.air - .15 * s.tuck + .05 * Math.abs(s.ln))).addScaledVector(face, .15 + .14 * lead + .10 * s.tuck + .10 * s.heel - .02 * s.toe).addScaledVector(up, -.33 + .27 * s.air + .10 * s.heel + .05 * lead + .12 * s.br);
         T.y -= s.toe * (lead ? .02 : .12); T.addScaledVector(up, pied ? .10 * pied : .30 * pu - .16 * pr).addScaledVector(face, pied ? 0 : .16 * pu - .12 * pr); if (pied) T.z += D * sd * .16 * Math.sin(f0 * 6.28);
+      }
+      if (this.surf) { // bras ouverts : l'avant montre la route, l'arrière équilibre au-dessus du talon
+        const o2 = Math.sin(time * 1.9 + i * 2.1) * .025, S = new V3().copy(sh); if (lead) S.add(new V3(.10 + .10 * s.toe - .16 * s.heel, -.24 - .10 * s.toe + .12 * s.heel + .22 * s.air + o2, -.36 * D)).addScaledVector(L, sd * .12); else S.add(new V3(.12 - .16 * s.toe + .12 * s.heel, -.13 + .10 * s.toe - .10 * s.heel + .24 * s.air - o2, .33 * D)).addScaledVector(L, sd * .16); T.lerp(S, 1 - .8 * s.tuck);
       }
       T.addScaledVector(L, sd * .22 * f).addScaledVector(up, .30 * f); T.x += Math.sin(time * 11 + i * 2.6) * .20 * f; T.y += Math.cos(time * 11 + i * 2.6) * .17 * f; // moulinets pour se rattraper
       if (sd < 0) T.lerp(new V3(.17, .09, .06), s.grab * .95); else T.lerp(new V3().copy(sh).add(new V3(-.15, .32, -.38)), s.grab * .8);
@@ -259,7 +263,7 @@ add(f, piece('sangles', pc, M), dur).position.y = .113;
     this.s.regard = hd; const nu = new V3().copy(up).multiplyScalar(.35).add(new V3(tangage * .6 * vi, 1, 0)); nu.x += vi * cote.x * .5 + tangage * .4; nu.z += roulis * .5 + vi * .4;
     if (o.releve) this.fondu(P, o.releve, o.relQ, up, face); // se relève : on part de la position de chute
     if (o.couche > 0) { allonge(P, o.couche, time, up, face, o.rame ?? 1); const k = o.couche; nu.lerp(new V3(0, .8, -.7), k); this.os(P, up, face, new V3(Math.cos(hd) * (1 - k), -.05, -Math.sin(hd) * (1 - k) - k), nu, [0, 1].map(() => new V3(1, 0, -.1).lerp(new V3(0, -1, -.1), k)), null, new V3(Math.cos(bt), 0, -Math.sin(bt)).lerp(new V3(0, -1, -.1), k)); return; }
-    this.os(P, up, face, new V3(Math.cos(hd), -.12 - .25 * pu, -Math.sin(hd)), nu, ski ? [new V3(1, 0, 0), new V3(1, 0, 0)] : [new V3(1, 0, -.26), new V3(1, 0, .10)], null, new V3(Math.cos(bt), 0, -Math.sin(bt)));
+    this.os(P, up, face, new V3(Math.cos(hd), -.12 - .25 * pu, -Math.sin(hd)), nu, ski ? [new V3(1, 0, 0), new V3(1, 0, 0)] : this.surf ? [new V3(1, 0, -.42), new V3(1, 0, -.06)] : [new V3(1, 0, -.26), new V3(1, 0, .10)], null, new V3(Math.cos(bt), 0, -Math.sin(bt)));
   }
   choc(sx, f) { // coup reçu, venant d'un côté : le buste part, la tête suit, les bras s'ouvrent
     const R = this.s.r; if (!R) return; const a = this.ski ? R.iz : R.ix; a.v += sx * 4.6 * f; (this.ski ? R.ix : R.iz).v -= 1.6 * f; R.tw.v += (Math.random() < .5 ? -1 : 1) * 4.5 * f; R.tete.v += (this.ski ? -sx : sx * .6) * 7 * f; R.tetI.v += sx * 5 * f; R.h.v -= 1.1 * f;
