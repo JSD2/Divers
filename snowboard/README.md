@@ -1,12 +1,13 @@
 # Grand Versant
 
 Jeu de snowboard et de ski 3D dans le navigateur, piloté au doigt, en inclinant le téléphone ou au clavier.
-Trois modes : course chronométrée, freeride, et cross contre cinq adversaires avec des coups.
+Trois modes : course chronométrée, freeride dans une face rocheuse (couloirs à suivre, barres à sauter), et cross contre cinq adversaires avec des coups.
 Aucune installation ni compilation : servir ce dossier en HTTPS et ouvrir `index.html`.
 Les navigateurs ne donnent accès aux capteurs de mouvement qu'en HTTPS (ou sur `localhost`).
 
-- `js/monde.js` : relief, neige, forêt, montagnes, ciel, télésiège
+- `js/monde.js` : relief, neige, face rocheuse du freeride, montagnes, ciel
   (le lac gelé, au kilomètre 1, est un vrai miroir : la scène est rendue une seconde fois par une caméra symétrique)
+- `js/foret.js` : arbres, rochers, chalets et télésiège
 - `js/rider.js` : corps, articulations et matériel du snowboardeur et du skieur
 - `js/jeu.js` : capteurs, physique, caméra, neige projetée, son, rendu réaliste, interface
 - `js/pieces.js` : casque, masque, visage, gants et chaussures sculptés

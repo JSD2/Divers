@@ -153,7 +153,7 @@ class Portes {
   at(i) { const d = 110 + (i >> 1) * 190 + (i & 1) * 45, sd = (i & 1) ? 1 : -1; return { d, x: pisteX(d) + sd * (3 + hash(i, 5) * 5), c: i & 1 }; }
   update(d, race) {
     const m = jeu.mode; if (this.m !== m) { this.m = m; this.i0 = -1; for (const [A, q] of [[this.arch, fin()], [this.dep, 19]]) A.position.set(pisteX(q), base(pisteX(q), -q), -q); }
-    this.arch.visible = m !== 'libre'; this.dep.visible = m === 'cross'; if (m === 'cross') { for (const S of this.sets) for (const q of S) q.count = 0; return; } let i0 = 0; while (this.at(i0).d < d - 12) i0++; if (i0 === this.i0 && race === this.race) return; this.i0 = i0; this.race = race; const M = new THREE.Matrix4(), n = [0, 0];
+    this.arch.visible = m !== 'libre'; this.dep.visible = m === 'cross'; if (m !== 'course') { for (const S of this.sets) for (const q of S) q.count = 0; return; } let i0 = 0; while (this.at(i0).d < d - 12) i0++; if (i0 === this.i0 && race === this.race) return; this.i0 = i0; this.race = race; const M = new THREE.Matrix4(), n = [0, 0];
     for (let i = i0; i < i0 + 8; i++) { const g = this.at(i); if (race && g.d > fin() - 20) break; const [P, F] = this.sets[g.c], j = n[g.c]++; for (const s of [-1, 1]) { const x0 = g.x + s * 4, q = j * 2 + (s > 0); let y = base(x0, -g.d) - .1; for (const e of [-1, 1]) { M.makeTranslation(x0 + e * .36, y, -g.d); P.setMatrixAt(q * 2 + (e > 0), M); } M.makeTranslation(x0, y, -g.d); F.setMatrixAt(q, M); } }
     this.sets.forEach(([P, F], c) => { P.count = n[c] * 4; F.count = n[c] * 2; P.instanceMatrix.needsUpdate = F.instanceMatrix.needsUpdate = true; });
   }
@@ -167,17 +167,17 @@ const jeu = {
     const c = $('c'); let r; try { r = new THREE.WebGLRenderer({ canvas: c, antialias: true, powerPreference: 'high-performance' }); } catch { $('etat').textContent = 'WebGL est indisponible sur ce navigateur : le jeu ne peut pas s’afficher.'; return; }
     this.r = r; r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; this.dprMax = Math.min(devicePixelRatio || 1, 2); this.dpr = this.dprMax;
     this.s = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(62, 1, .15, 9000); this.camP = new V3(); this.look = new V3();
-    this.monde = new Monde(this.s, r); this.monde.quality = 1; this.riders = {}; this.spray = new Spray(this.s, this.monde); this.trace = new Trace(this.s); this.portes = new Portes(this.s); this.choisir(this.disc); this.monde.parcours(this.mode === 'cross');
+    this.monde = new Monde(this.s, r); this.monde.quality = 1; this.riders = {}; this.spray = new Spray(this.s, this.monde); this.trace = new Trace(this.s); this.portes = new Portes(this.s); this.choisir(this.disc); this.monde.parcours(this.mode);
     this.ambiance(this.amb); this.size(); addEventListener('resize', () => this.size()); this.depart();
     let n = 0; const step = () => { this.monde.update(this.p, this.cam, 0, 0, 2); n += 2; $('etat').textContent = `Préparation de la montagne… ${Math.min(100, Math.round(n / 18 * 100))} %`; if (n < 18) setTimeout(step, 0); else { this.etat = 'menu'; document.body.dataset.e = 'menu'; last = performance.now(); requestAnimationFrame(frame); } }; step();
   },
   size() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.rendu ||= new Rendu(this.r); this.rendu.size(this.r.domElement.width, this.r.domElement.height); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.fov = w < h ? 74 : 58; },
   choisir(d) { this.disc = d; store.set('disc', d); for (const k in this.riders) this.riders[k].g.visible = false; const neuf = !this.riders[d]; this.rider = this.riders[d] ||= new Rider(this.s, { ski: d === 'ski' }); this.rider.g.visible = true; if (neuf && this.monde.env) this.rider.setEnv(this.monde.env); },
-  changeMode(m) { this.mode = m; store.set('mode', m); infos(); this.monde.parcours(m === 'cross'); this.depart(); for (let i = 0; i < 9; i++) this.monde.update(this.p, this.cam, 0, this.t, 2); },
+  changeMode(m) { this.mode = m; store.set('mode', m); infos(); this.monde.parcours(m); this.depart(); for (let i = 0; i < 9; i++) this.monde.update(this.p, this.cam, 0, this.t, 2); },
   affiche() { this.monde.reflet(this.cam, [this.spray.m, this.trace.m], this.img === 'reel'); if (this.img === 'reel') this.rendu.dessine(this.s, this.cam, this.etat === 'jeu' && !this.crash ? smooth(9, 30, this.v.length()) : 0, this.t); else this.r.render(this.s, this.cam); },
   ambiance(a) { this.amb = a; store.set('amb', a); this.monde.ambiance(a); for (const r of [...Object.values(this.riders), ...this.rivaux.map(r => r.rider)]) r.setEnv(this.monde.env); this.monde.lastFill.x = 1e9; },
   depart(off = 0) {
-    const d = 12, x = pisteX(d) + off; this.p.set(x, ground(x, -d), -d); this.v.set(0, 0, 0); Object.assign(this, { th: 0, yaw: 0, stance: 1, lean: 0, sol: true, air: 0, spin: 0, grab: 0, skid: 0, crash: 0, pts: 0, serie: 0, chrono: 0, vmax: 0, porte: 0, comp: 0, w: 0, lat: 0, glace: 0, lac: false, brV: 0, poudre: 0, charge: 0, grabT: 0, brk: 0, eq: 1, push: 0, pus: null, souffle: 1, att: null, pou: null, rel: 0, relQ: null, vp: null, ay: 0, ax: 0, cd: 0, stun: 0, tps: 0 });
+    const d = 12, x = pisteX(d) + off; this.p.set(x, ground(x, -d), -d); this.v.set(0, 0, 0); Object.assign(this, { th: 0, yaw: 0, stance: 1, lean: 0, sol: true, air: 0, spin: 0, grab: 0, skid: 0, crash: 0, pts: 0, serie: 0, chrono: 0, vmax: 0, porte: 0, comp: 0, w: 0, lat: 0, glace: 0, lac: false, bar: -1, roche: 0, brV: 0, poudre: 0, charge: 0, grabT: 0, brk: 0, eq: 1, push: 0, pus: null, souffle: 1, att: null, pou: null, rel: 0, relQ: null, vp: null, ay: 0, ax: 0, cd: 0, stun: 0, tps: 0 });
     normalAt(x, -d, this.n); this.up.copy(this.n); this.rider.droit(); this.trace.cut = true; this.trace.g.attributes.color.array.fill(0); this.trace.g.attributes.color.needsUpdate = true; this.camSnap = true;
   },
   relance() { // après une chute : retour au milieu de la piste
@@ -200,7 +200,7 @@ const jeu = {
     if (u.t > .62) this.pus = null;
   },
   saut() { if (this.sol && !this.crash && this.etat === 'jeu') { this.v.addScaledVector(this.n, 2.7 + this.charge * 1.8); this.decolle(); if (this.joueur) son.hit(.25, 900); } this.charge = 0; },
-  decolle() { this.sol = false; this.air = 0; this.spin = 0; this.grabT = 0; this.y0 = this.p.y; this.trace.cut = true; },
+  decolle() { this.sol = false; this.air = 0; this.spin = 0; this.grabT = 0; this.y0 = this.p.y; this.d0 = -this.p.z; this.trace.cut = true; },
   points(n, t) { if (!this.joueur) return; this.pts += n; dire(`${t}  +${n}`); },
   atterrit(imp) {
     const vd = Math.atan2(this.v.x, -this.v.z), rel = this.th - vd, q = Math.round(rel / Math.PI), err = Math.abs(rel - q * Math.PI), tour = Math.round(Math.abs(this.spin) / Math.PI) * 180;
@@ -208,6 +208,7 @@ const jeu = {
     const k = clamp(imp * 6, 4, 60); for (let i = 0; i < k; i++) { const a = Math.random() * 6.28; this.spray.emit(this.p.x + Math.cos(a) * .4, this.p.y + .05, this.p.z + Math.sin(a) * .4, this.v.x * .7 + Math.cos(a) * 2.5, 1 + Math.random() * 2, this.v.z * .7 + Math.sin(a) * 2.5, .14 + Math.random() * .25, .6 + Math.random() * .7, .4); }
     this.sol = true; if (this.air > .35 && (err > .95 || imp > 13)) return this.chute('Réception manquée');
     this.th -= q * Math.PI; if (q & 1) this.stance *= -1;
+    if (FR && this.air > .3) { const d = -this.p.z, k0 = Math.round((this.d0 - 175) / 118); for (let k = k0 - 1; k <= k0 + 1; k++) { const b = barre(k), l = levre(k, b, this.p.x); if (!b.non && this.d0 <= l + 2.5 && d > l && passage(b, this.p.x - pisteX(l)) > .6) { const g = this.grabT > .25; this.points(Math.round(b.h * 8 + tour * .12 + (g ? 12 : 0)) * 10, `Barre de ${Math.round(b.h)} m${tour ? ', ' + tour + '°' : ''}${g ? ' grab' : ''}`); return; } } }
     if (this.air > .7) { const g = this.grabT > .25; let s = Math.round(this.air * 60 + tour * 1.2 + (g ? 120 : 0)); s = Math.round(s / 10) * 10; this.points(s, `${tour ? tour + '°' : 'Saut'}${g ? ' grab' : ''}, ${this.air.toFixed(1).replace('.', ',')} s`); }
   },
   phys(dt) {
@@ -216,14 +217,14 @@ const jeu = {
       this.crash -= dt; this.pou.pas(dt); const c = this.pou.q.pel.p; this.pou.vitesse(v); p.set(c.x, Math.max(ground(c.x, c.z), c.y - .5), c.z); const V = v.length(); if (this.pou.sol && V > 2 && Math.random() < V * .05) { const K = ['pel', 'shL', 'shR', 'knL', 'anR'], q = this.pou.q[K[Math.random() * 5 | 0]].p; this.spray.emit(q.x, ground(q.x, q.z) + .1, q.z, v.x * .6 + (Math.random() - .5) * 2, 1 + Math.random() * 1.5, v.z * .6 + (Math.random() - .5) * 2, .2 + Math.random() * .25, .8, .4); }
       if (this.crash <= 0) this.relance(); return;
     }
-    const vit = Math.hypot(v.x, v.y, v.z), u = Math.abs(p.x - pisteX(d)) - pisteW(d), lac = surGlace(p.x, d); if (lac && !this.lac && this.joueur && !this.fini) dire('Lac gelé'); this.lac = lac; const gl = this.glace = lac ? 1 : plaque(p.x, d) * .75; this.poudre = lac ? 0 : smooth(-.5, 2, u); const hors = this.mode === 'cross' && !lac ? smooth(4, 16, u) : 0; if (hors > .5 && !this.hp && this.joueur && !this.crash) dire('Neige profonde, revenez en piste'); this.hp = hors > .5;
+    const vit = Math.hypot(v.x, v.y, v.z), u = Math.abs(p.x - pisteX(d)) - pisteW(d), lac = surGlace(p.x, d); if (lac && !this.lac && this.joueur && !this.fini) dire('Lac gelé'); this.lac = lac; const gl = this.glace = lac ? 1 : plaque(p.x, d) * .75; this.poudre = lac ? 0 : FR ? .55 * (1 - (this.roche || 0)) : smooth(-.5, 2, u); if (FR && this.joueur && !this.fini) { const k = Math.round((d - 175) / 118), b = barre(k), e = b.d - d; if (!b.non && e > 0 && e < 48 && this.bar !== k) { this.bar = k; dire(`Barre rocheuse : ${Math.round(b.h)} m`); } } const hors = this.mode === 'cross' && !lac ? smooth(4, 16, u) : 0; if (hors > .5 && !this.hp && this.joueur && !this.crash) dire('Neige profonde, revenez en piste'); this.hp = hors > .5;
     v.y -= G * dt;
     if (this.sol) {
       solAt(p.x, p.z, this.n); const n = this.n, f = new V3(Math.sin(this.th), 0, -Math.cos(this.th)); f.addScaledVector(n, -f.dot(n)).normalize(); const s = new V3().crossVectors(f, n);
-      const cible = clamp(this.pente(d) + st * 1.28, -1.5, 1.5), wm = Math.min(2.6, (this.rider.ski ? 11.5 : 10.5) * (1 - .30 * gl) / Math.max(vit, 3)), w = clamp((cible - this.th) * 2.6, -wm, wm); this.w = lerp(this.w || 0, w, 1 - Math.exp(-dt * 9)); this.th += this.w * dt;
+      this.roche = FR && !lac ? smooth(.80, .68, n.y) : 0; const cible = clamp(this.pente(d) + st * 1.28, -1.5, 1.5), wm = Math.min(2.6, (this.rider.ski ? 11.5 : 10.5) * (1 - .30 * gl) / Math.max(vit, 3)), w = clamp((cible - this.th) * 2.6, -wm, wm); this.w = lerp(this.w || 0, w, 1 - Math.exp(-dt * 9)); this.th += this.w * dt;
       this.brk = this.fini ? 1 : this.inp.pitch < -.08 ? -this.inp.pitch : 0; const tuck = Math.max(0, this.inp.pitch);
       let vf = v.dot(f), vs = v.dot(s), vn = v.dot(n); const vs1 = vs * Math.exp(-dt * lerp(8, 5, this.poudre) * (1 - .62 * gl)); vf = Math.sign(vf || 1) * Math.sqrt(vf * vf + .8 * (vs * vs - vs1 * vs1)); vs = vs1;
-      const mu = .035 - .025 * gl + (.09 + .14 * hors) * this.poudre + .05 * Math.abs(this.lean), drag = lerp(.0046, .0031, tuck) * (this.fac || 1) + .003 * this.poudre + .014 * hors, dec = mu * G + drag * (lac ? .5 : 1) * vf * vf + this.brk * 7.5 * (1 - .55 * gl); vf = Math.sign(vf) * Math.max(0, Math.abs(vf) - dec * dt); if (this.brk && Math.abs(vf) < .6) vf = 0;
+      const mu = .035 + .42 * this.roche - .025 * gl + (.09 + .14 * hors) * this.poudre + .05 * Math.abs(this.lean), drag = lerp(.0046, .0031, tuck) * (this.fac || 1) + .003 * this.poudre + .014 * hors, dec = mu * G + drag * (lac ? .5 : 1) * vf * vf + this.brk * 7.5 * (1 - .55 * gl); vf = Math.sign(vf) * Math.max(0, Math.abs(vf) - dec * dt); if (this.brk && Math.abs(vf) < .6) vf = 0;
       if (vit < 2.5 && !this.fini && !this.brk) vf += 2.4 * dt; // petite poussée pour repartir
       else if (lac && vf > 0 && vf < 9 && !this.fini && !this.brk) vf += 2.2 * dt; // on patine sur le plat
       v.set(0, 0, 0).addScaledVector(f, vf).addScaledVector(s, vs).addScaledVector(n, Math.min(vn, 0) < 0 ? vn : Math.min(vn, 6));
@@ -231,7 +232,8 @@ const jeu = {
       if (u > 48) v.x -= Math.sign(p.x - pisteX(d)) * (u - 48) * dt * 1.2;
       p.addScaledVector(v, dt); const h = ground(p.x, p.z), gap = p.y - h;
       if (gap > 0 && 2 * gap / (dt * dt) > 7.5 && vit > 4) { this.decolle(); }
-      else { p.y = h; solAt(p.x, p.z, n); v.addScaledVector(n, -v.dot(n)); }
+      else { p.y = h; solAt(p.x, p.z, n); const mur = -(v.x * n.x + v.z * n.z); if (FR && n.y < .66 && mur > 6.5) return this.chute('Dans la paroi'); v.addScaledVector(n, -v.dot(n));
+        if (this.roche > .5 && this.joueur && vit > 3) { if (Math.random() < dt * 14) son.hit(.14 + Math.random() * .12, 900 + Math.random() * 1400); this.secousse = Math.max(this.secousse || 0, .35); } } // ça racle sur le rocher
     } else {
       this.air += dt; const a = Math.max(0, Math.abs(st) - .28) / .72, vd = Math.atan2(v.x, -v.z); let w = Math.sign(st) * a * 7.2; if (!a) { const rel = this.th - vd, e = rel - Math.round(rel / Math.PI) * Math.PI; w = clamp(-e * 4, -2.5, 2.5); }
       this.w = lerp(this.w, w, 1 - Math.exp(-dt * 5)); this.th += this.w * dt; this.spin += this.w * dt; this.lean *= Math.exp(-dt * 5); this.skid = 0; if (this.inp.jump && this.air > .25) this.grabT += dt;
@@ -239,7 +241,7 @@ const jeu = {
     }
     for (const c of this.monde.obstacles(p.z)) { for (const t of c.trees) if (Math.abs(t.z - p.z) < 1 && Math.hypot(t.x - p.x, t.z - p.z) < .32 + .28 * t.s && p.y < t.y + 9 * t.s) return this.chute('Aïe, un sapin'); for (const t of c.rocks) if (Math.hypot(t.x - p.x, t.z - p.z) < t.s * .85 && p.y < t.y + t.s * .6) return this.chute('Aïe, un rocher'); }
     if (u > 95) { if (this.joueur) dire('Hors limites'); this.relance(); }
-    const g = this.portes.at(this.porte); if (this.mode !== 'cross' && -p.z >= g.d) { this.porte++; if (!this.fini && (this.mode !== 'course' || g.d < fin() - 20)) { if (Math.abs(p.x - g.x) < 4.3) { this.serie++; this.points(50 + 10 * Math.min(this.serie, 10), this.serie > 1 ? `Porte ×${this.serie}` : 'Porte'); } else this.serie = 0; } }
+    const g = this.portes.at(this.porte); if (this.mode === 'course' && -p.z >= g.d) { this.porte++; if (!this.fini && (this.mode !== 'course' || g.d < fin() - 20)) { if (Math.abs(p.x - g.x) < 4.3) { this.serie++; this.points(50 + 10 * Math.min(this.serie, 10), this.serie > 1 ? `Porte ×${this.serie}` : 'Porte'); } else this.serie = 0; } }
     this.vmax = Math.max(this.vmax, vit); if (!this.fini) this.chrono += dt; if (this.mode !== 'libre' && !this.fini && -p.z > fin()) this.arrivee();
   },
   cle() { return 'record' + (this.mode === 'cross' ? '.cross' : '') + (this.disc === 'ski' ? '.ski' : ''); },
@@ -340,6 +342,6 @@ const menu = () => { jeu.fini = false; jeu.depart(); jeu.cacheRivaux(); infos();
 const sonT = () => $('bSon').textContent = son.on ? 'Couper le son' : 'Activer le son'; $('bSon').onclick = () => { son.toggle(); sonT(); }; sonT();
 $('sens').value = input.sens = store.get('sens', 1); $('sens').oninput = e => { input.sens = +e.target.value; store.set('sens', input.sens); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && jeu.etat === 'jeu') pause(); });
-function infos() { const b = store.get(jeu.cle(), null); document.body.dataset.mode = jeu.mode; $('rec').textContent = b && jeu.mode !== 'libre' ? 'Record : ' + temps(b) + '.' : { course: '2,2 km jusqu’à l’arrivée.', libre: 'Une descente sans arrivée.', cross: 'Six au départ, 1,5 km, tous les coups sont permis.' }[jeu.mode]; }
+function infos() { const b = store.get(jeu.cle(), null); document.body.dataset.mode = jeu.mode; $('rec').textContent = b && jeu.mode !== 'libre' ? 'Record : ' + temps(b) + '.' : { course: '2,2 km jusqu’à l’arrivée.', libre: 'Face rocheuse sans arrivée : suivez les couloirs ou sautez les barres.', cross: 'Six au départ, 1,5 km, tous les coups sont permis.' }[jeu.mode]; }
 infos();
 
