@@ -6,6 +6,8 @@ Jeu 3D de tir de précision en vue subjective, jouable dans le navigateur et hor
 - **Chasse** : deux territoires, approche à pied, plan de chasse par espèce ; les animaux voient, entendent et sentent.
 - **Stand de tir** : neuf plaques de 100 à 1 000 m, dont une mobile.
 
+En « Assisté », les cibles visibles sont signalées par un repère. En « Réaliste », il faut les chercher aux jumelles ; un tireur adverse se trahit par son coup de feu.
+
 La balle est simulée pas à pas : gravité, traînée, vent variable, temps de vol, réglage à 100 m, tourelles en mrad.
 La table balistique (touche T) est calculée avec le même modèle. Dérive gyroscopique, altitude et force de Coriolis ne sont pas simulées.
 
@@ -25,5 +27,7 @@ La table balistique (touche T) est calculée avec le même modèle. Dérive gyro
 | `nature.js` | Forêt à trois niveaux de détail, herbe, sol, image finale (halo, contraste, netteté) |
 | `assets.js` | Arbres, rochers, écorces et feuillages, produits par `outils/bake.js` |
 | `assets2.js` | Ciels, sols, matériaux et fusil, produits par `outils/photos.py` |
+| `assets3.js` | Animaux et corps humain articulés, produits par `outils/betes.html` puis `outils/humain.py` |
+| `vivant.js` | Animation des animaux et des personnages, pelage, tenue de l'arme |
 
-Crédits : arbres et textures de [ez-tree](https://github.com/dgreenheck/ez-tree), MIT, © 2024 Daniel Greenheck ; ciels, sols, matériaux et fusil de [Poly Haven](https://polyhaven.com), CC0 ; moteur [three.js](https://threejs.org), MIT.
+Crédits : arbres et textures de [ez-tree](https://github.com/dgreenheck/ez-tree), MIT, © 2024 Daniel Greenheck ; ciels, sols, matériaux et fusil de [Poly Haven](https://polyhaven.com), CC0  ; animaux articulés de [Quaternius](https://quaternius.com), CC0, remodelés par espèce ; corps humain de [MakeHuman](https://static.makehumancommunity.org), CC0 ; moteur [three.js](https://threejs.org), MIT.
