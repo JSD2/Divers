@@ -17,6 +17,7 @@ button[aria-pressed=true]{background:var(--encre);color:var(--fond)}.go{backgrou
 .panneau{position:fixed;z-index:5;background:#14231dfe;overflow-y:auto;padding:max(24px,env(safe-area-inset-top)) 28px max(24px,env(safe-area-inset-bottom)) max(28px,env(safe-area-inset-left));display:grid;gap:16px;align-content:start}
 #menu{inset:0 auto 0 0;width:min(440px,52vw)}.rang{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}.rang button{text-align:center;font-weight:600}
 #missions,#armes{display:grid;gap:4px}#missions button{display:grid;grid-template-columns:1fr auto;column-gap:10px}#missions strong{font-size:21px;line-height:1.15}#missions em{font-style:normal;font-weight:600;font-size:14px}#missions span,#armes span{grid-column:1/-1;font-size:14px;opacity:.8;line-height:1.3}
+#cartes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}#cartes button{min-height:86px;display:grid;align-content:end;padding:8px 10px;background-size:cover;background-position:center;text-shadow:0 1px 4px #000}#cartes strong{font-size:18px;line-height:1.1}#cartes span{font-size:14px;line-height:1.25}#cartes button[aria-pressed=true]{color:var(--encre);outline:3px solid var(--vif);outline-offset:-3px}
 #armes{grid-template-columns:1fr 1fr}#armes strong{display:block;font-size:18px}.doux{color:var(--doux);font-size:15px}.ligne{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.ligne label{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px}input[type=range]{accent-color:var(--vif);width:130px;height:44px}input[type=checkbox]{accent-color:var(--vif);width:22px;height:22px}
 #pause,#fin,#aide{inset:0;margin:auto;width:min(560px,100%);height:fit-content;max-height:100%}#pause button{text-align:center}#attente{inset:0;place-content:center;justify-items:center;text-align:center}
 #fin dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0}#fin dl div{background:var(--fond2);padding:10px 12px;border-radius:4px}#fin dt{font-size:14px;color:var(--doux)}#fin dd{margin:0;font:700 28px/1.1 "Saira Condensed","Arial Narrow",sans-serif}#finListe{list-style:none;margin:0;padding:0;max-height:32vh;overflow:auto}#finListe li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #35493f}#finListe small{display:block;color:var(--doux);font-size:14px}#finListe b{font-size:22px}.mal{color:var(--mal)!important}
@@ -34,7 +35,7 @@ button[aria-pressed=true]{background:var(--encre);color:var(--fond)}.go{backgrou
 #tactile button{position:fixed;width:58px;height:58px;padding:0;border-radius:50%;background:#14231db0;border:1.5px solid #fff9;text-align:center;font:600 14px/1 "Saira Condensed","Arial Narrow",sans-serif;touch-action:none}
 #tactile #tTir{right:22px;bottom:92px;width:84px;height:84px;background:var(--vif);color:#1a0b04;border:0;font-size:20px;font-weight:700}#tLunette{right:118px;bottom:112px}#tSouffle{right:104px;bottom:40px}#tJumelles{right:22px;bottom:192px}#tRange{right:92px;bottom:182px}#tPlus{right:22px;bottom:262px;width:48px!important;height:48px!important}#tMoins{right:80px;bottom:252px;width:48px!important;height:48px!important}#tCharge{right:32px;bottom:22px}#tPose{left:18px;bottom:130px}#tPause{right:18px;top:78px;width:48px!important;height:48px!important}
 @media(max-width:720px) and (min-height:481px){#tactile #tPause{right:auto;left:18px;top:auto;bottom:200px}}@media(max-height:350px){#tactile #tPause{right:150px;top:50px}}
-.go{position:sticky;bottom:0;z-index:1}@media(max-height:480px){#menu{gap:10px;padding-top:14px}#tJumelles{right:190px;bottom:112px}#tRange{right:176px;bottom:40px}#tPlus{right:24px;bottom:190px}#tMoins{right:84px;bottom:182px}}
+.go{position:sticky;bottom:-12px;z-index:1;box-shadow:0 12px 0 var(--fond)}@media(max-height:480px){#menu{gap:10px;padding-top:14px}#tJumelles{right:190px;bottom:112px}#tRange{right:176px;bottom:40px}#tPlus{right:24px;bottom:190px}#tMoins{right:84px;bottom:182px}}
 @media(max-width:720px){#menu{inset:auto 0 0 0;width:100%;height:66%;padding-top:20px;gap:12px}h1{font-size:34px}#fin dl{grid-template-columns:1fr 1fr}#centre{top:76px;width:88vw}}
 @media(max-width:400px){.panneau{padding-left:16px;padding-right:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -59,6 +60,7 @@ button[aria-pressed=true]{background:var(--encre);color:var(--fond)}.go{backgrou
   <div><h1>Affût</h1><p id="intro" class="doux"></p></div>
   <div class="rang" id="modes"><button data-m="sniper">Sniper</button><button data-m="chasse">Chasse</button><button data-m="stand">Stand de tir</button></div>
   <div id="missions"></div><p id="brief"></p>
+  <div id="blocCartes"><p class="doux">Carte</p><div id="cartes"></div></div>
   <button id="jouer" class="go">Partir</button>
   <div id="armes"></div>
   <div class="rang" id="niveaux"><button data-n="assiste">Assisté</button><button data-n="realiste">Réaliste</button></div><p id="niveauTexte" class="doux"></p>
@@ -77,6 +79,6 @@ button[aria-pressed=true]{background:var(--encre);color:var(--fond)}.go{backgrou
   <dt>À la chasse</dt><dd>Gardez le vent de face : l’odeur trahit plus loin que le bruit. Visez juste derrière l’épaule</dd>
 </dl><button id="aideRetour" class="go">Retour</button></section>
 <section id="attente" class="panneau"><h2 id="attenteNom">Affût</h2><p class="doux">Le paysage se construit…</p></section>
-<script src="three.min.js"></script><script src="assets.js"></script><script src="assets2.js"></script><script src="assets3.js"></script><script src="world.js"></script><script src="creatures.js"></script><script src="audio.js"></script><script src="missions.js"></script><script src="nature.js"></script><script src="vivant.js"></script><script src="game.js"></script>
+<script src="three.min.js"></script><script src="assets.js"></script><script src="assets2.js"></script><script src="assets3.js"></script><script src="assets4.js"></script><script src="world.js"></script><script src="creatures.js"></script><script src="audio.js"></script><script src="missions.js"></script><script src="nature.js"></script><script src="vivant.js"></script><script src="game.js"></script>
 </body>
 </html>

@@ -2,6 +2,20 @@
 // Scénarios. Les positions des camps sont relatives au centre du camp (z positif = vers le tireur).
 const campHumans = (c, list) => list.map(h => ({ ...h, ...['path', 'exit', 'hide'].reduce((o, k) => h[k] ? { ...o, [k]: h[k].map(p => [p[0] + c.x, p[1] + c.z]) } : o, {}), cover: h.cover && [h.cover[0] + c.x, h.cover[1] + c.z] }));
 
+// Cartes. Toute mission de sniper et le stand se jouent sur chacune ; la mission garde son camp, la carte apporte paysage, relief, lumière et vent.
+const CARTES = {
+  alpin: { nom: 'Alpages', heure: 'matin clair', vent: 1, monde: { wood: .05 } },
+  automne: { nom: 'Chênaie d’automne', heure: 'après-midi doré', vent: .8, monde: { wood: .03 } },
+  crepuscule: { nom: 'Vallée du soir', heure: 'soleil couchant', vent: 1, monde: { wood: .08 } },
+  hiver: { nom: 'Vallée blanche', heure: 'plein hiver', vent: 1.2, monde: { wood: .0 } },
+  aride: { nom: 'Gorges arides', heure: 'grand soleil', vent: 1.15, monde: { wood: -.3, relief: 1.25, monts: .75, paliers: 24 } },
+  lande: { nom: 'Lande d’orage', heure: 'ciel chargé, vent fort', vent: 1.6, monde: { wood: -.27, relief: .8, monts: .5 } },
+  aube: { nom: 'Aube brumeuse', heure: 'forêt et brume', vent: .5, monde: { wood: .12, relief: .9 } },
+  nuit: { nom: 'Nuit de lune', heure: 'neige et clair de lune', vent: .8, monde: { wood: .02 } },
+};
+// Mission posée sur une carte ; sans changement, la mission d'origine est rendue telle quelle.
+const surCarte = (m, k) => { if (m.plan || !CARTES[k] || k === m.world.biome) return m; const c = CARTES[k], d = m.variantes ??= {}; return d[k] ??= { ...m, carte: k, lieu: `${c.nom}, ${c.heure}`, vent: m.vent * c.vent, world: { ...m.world, ...c.monde, biome: k, seed: m.world.seed + 100 + Object.keys(CARTES).indexOf(k) * 13 } }; };
+
 const MISSIONS = {
   sniper: [
     {
@@ -15,7 +29,7 @@ const MISSIONS = {
       humains: [{ role: 'officier', cible: 1, path: [[-6, 5], [6, 4], [14, 6], [-1, -4], [-15, 8]], exit: [[-9, 9], [3, 12], [13, 8], [24.5, 1]] }, { role: 'garde', path: [[-10, 11], [8, 14]], cover: [2, 7.6] }, { role: 'garde', path: [[23, 3], [17, 10]], cover: [12, -.4], stand: 1 }, { role: 'civil', path: [[-14, 5]], look: 2.8, work: 1, hide: [[-16, -22]] }, { role: 'civil', path: [[9.5, 3], [-2, 0]], hide: [[8, -24]] }, { role: 'civil', path: [[-21, 9], [-17, 12]], work: 1, hide: [[-28, -16]] }], but: 'cible', objectif: 'Neutraliser l’officier, aucun civil touché',
     },
     {
-      id: 's3', nom: 'Duel dans la neige', lieu: 'Ruines, plein hiver', dist: 540, brief: 'Un tireur adverse vous cherche depuis les ruines. Repérez l’éclat de sa lunette. Il change de position après chaque tir.', balles: 10, vent: 4.4,
+      id: 's3', nom: 'Duel de tireurs', lieu: 'Ruines, plein hiver', dist: 540, brief: 'Un tireur adverse vous cherche depuis les ruines. Repérez l’éclat de sa lunette. Il change de position après chaque tir.', balles: 10, vent: 4.4,
       world: { biome: 'hiver', seed: 58, wood: .02, perch: { x: 0, z: 270, rise: 40 }, camp: { x: 0, z: -270, r: 52, build(a) { a.ruin(-22, 0, .2); a.ruin(6, -8, -.3); a.ruin(27, 4, .5); a.wall(-6, 8, 6, 1, .1); a.wall(14, 13, 7, 1.1, -.2); a.sandbags(-32, 14, .3, 4); a.truck(-4, -22, 1.2, '#7d8283'); a.crates(38, 8, .3); } } },
       humains: [{ role: 'tireur', cible: 1, state: 'duel', shootT: 14, rate: 13, path: [[-6, 7], [14, 11.8], [-32, 12.8], [31, 6], [-20, 2]] }], but: 'cible', objectif: 'Neutraliser le tireur adverse',
     },
@@ -33,8 +47,33 @@ const MISSIONS = {
     },
     {
       id: 'c2', nom: 'Vallée blanche', lieu: 'Haute vallée enneigée', dist: 280, brief: 'Tirs plus longs, vent plus fort, peu de couvert. Bracelets : deux chamois et un cerf. Le loup est protégé.', balles: 12, vent: 4.6,
-      world: { biome: 'hiver', seed: 91, wood: -.05, perch: { x: 40, z: 360 } },
+      world: { biome: 'hiver', seed: 197, wood: -.05, perch: { x: 0, z: 270 } },
       plan: { chamois: 2, cerf: 1 }, faune: [['chamois', 4], ['chamois', 3], ['cerf', 1, 'biche', 2], ['cerf', 1], ['loup', 2], ['renard', 1]],
+    },
+    {
+      id: 'c3', nom: 'Lande du loch', lieu: 'Bruyère, vent et ciel d’orage', dist: 240, brief: 'Presque aucun arbre : servez-vous des plis du terrain. Le vent est fort. Bracelets : un cerf et deux chevreuils. Biches et renards sont hors plan.', balles: 14, vent: 5.6, brame: 1,
+      world: { biome: 'lande', seed: 218, wood: -.27, relief: .8, monts: .5, perch: { x: -100, z: 320 }, lake: { x: 130, z: 40, r: 95 } },
+      plan: { cerf: 1, chevreuil: 2 }, faune: [['cerf', 1, 'biche', 5], ['chevreuil', 4], ['cerf', 1, 'biche', 2], ['chevreuil', 2], ['renard', 1]],
+    },
+    {
+      id: 'c4', nom: 'Aube en forêt', lieu: 'Clairières, brume et rosée', dist: 150, brief: 'La brume cache le gibier au-delà de 400 mètres : tirs courts, approche lente. Bracelets : trois sangliers et un chevreuil.', balles: 15, vent: 1.2,
+      world: { biome: 'aube', seed: 234, wood: .03, relief: .9, perch: { x: 100, z: 270 }, lake: { x: -110, z: 90, r: 60 } },
+      plan: { sanglier: 3, chevreuil: 1 }, faune: [['sanglier', 6], ['chevreuil', 3], ['sanglier', 4], ['chevreuil', 2], ['biche', 3], ['renard', 1]],
+    },
+    {
+      id: 'c5', nom: 'Gorges arides', lieu: 'Plateaux et falaises, grand soleil', dist: 260, brief: 'Un pays de falaises et de plateaux étagés, sans couvert. Bracelets : deux chamois et deux sangliers. Renards hors plan.', balles: 14, vent: 3.4,
+      world: { biome: 'aride', seed: 184, wood: -.3, relief: 1.1, monts: .75, paliers: 20, perch: { x: 0, z: 330 } },
+      plan: { chamois: 2, sanglier: 2 }, faune: [['chamois', 5], ['sanglier', 4], ['chamois', 3], ['sanglier', 3], ['renard', 2]],
+    },
+    {
+      id: 'c6', nom: 'Alpages d’été', lieu: 'Pâturages et sapins, matin clair', dist: 280, brief: 'Grands versants ouverts et longues distances. Bracelets : deux chamois et un cerf. Biches et loup sont hors plan.', balles: 12, vent: 3,
+      world: { biome: 'alpin', seed: 268, wood: -.02, relief: 1.15, perch: { x: -50, z: 370 }, lake: { x: 140, z: 90, r: 55 } },
+      plan: { chamois: 2, cerf: 1 }, faune: [['chamois', 5], ['cerf', 1, 'biche', 3], ['chamois', 3], ['cerf', 1, 'biche', 2], ['loup', 1]],
+    },
+    {
+      id: 'c7', nom: 'Affût de lune', lieu: 'Champs enneigés, nuit claire', dist: 160, brief: 'La lune éclaire la neige et le gibier s’y détache en sombre. Bracelets : trois sangliers. Chevreuils et loup sont hors plan.', balles: 12, vent: 2,
+      world: { biome: 'nuit', seed: 304, wood: -.03, relief: .85, perch: { x: 0, z: 330 } },
+      plan: { sanglier: 3 }, faune: [['sanglier', 5], ['sanglier', 4], ['chevreuil', 3], ['loup', 1]],
     },
   ],
   stand: [

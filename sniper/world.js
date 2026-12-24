@@ -192,6 +192,11 @@ const BIOMES = {
   alpin: { gA: '#3f5323', gB: '#6f783f', litter: '#4d4027', rock: '#8a877f', dirt: '#77674e', snow: .12, blade: ['#4c6428', '#8a8f4e'], leaves: ['#64803a', '#7c9147', '#55702f'], needle: '#cfe0b8', zenith: '#3f7bc0', horizon: '#cbdbe4', sun: '#fff0d6', sunI: 4, el: 48, az: 58, hemi: 2.1, ground: '#5c5f3e', fog: .00042, cloud: .42, mixP: .8 },
   hiver: { gA: '#75705a', gB: '#958d72', litter: '#4c4033', rock: '#7b7a79', dirt: '#8a8075', snow: 1, blade: ['#8d8160', '#b7ab86'], leaves: ['#7d5f43', '#8a6f52'], needle: '#d9e8dc', zenith: '#7f9fc0', horizon: '#c3ced8', sun: '#ffe6c8', sunI: 2.7, el: 22, az: 305, hemi: 1.7, ground: '#b9c2cc', fog: .00085, cloud: .62, mixP: .93 },
   crepuscule: { fall: 1, gA: '#4f5a30', gB: '#7c7442', litter: '#523b26', rock: '#77716b', dirt: '#6d5a46', snow: .06, blade: ['#5d6733', '#93875a'], leaves: ['#96622c', '#a98238', '#6f7736', '#7a4a26'], needle: '#c6d6b4', zenith: '#3e5788', horizon: '#e8b08a', sun: '#ffbd86', sunI: 4.6, el: 11, az: 302, hemi: 2.7, ground: '#5d4c42', fog: .0006, cloud: .58, mixP: .65 },
+  // arbres : densité des bois ; loin : forêt des collines hors carte ; herbe : couvert herbeux ; brousse : buissons hors forêt ; sol : texture du terrain nu
+  aride: { sol: 'sable', arbres: .07, loin: .03, herbe: .3, brousse: 1, rochers: 1.7, gA: '#a98357', gB: '#b9824f', litter: '#8f6a45', rock: '#b0764c', dirt: '#b48a5c', caillou: '#c98f63', snow: 0, blade: ['#8f8350', '#c9b27c'], leaves: ['#7d7c48', '#94894f', '#6d7040'], needle: '#c6c890', zenith: '#3f78b8', horizon: '#e0c9a6', sun: '#ffeccb', sunI: 4.7, el: 44, az: 118, hemi: 2, ground: '#9a7350', fog: .00034, cloud: .1, mixP: .9 },
+  lande: { arbres: .09, loin: .05, brousse: 1, rochers: 1.4, gA: '#4d4a2a', gB: '#6d5b41', litter: '#4a3a28', rock: '#74746f', dirt: '#54483a', caillou: '#a3a5a0', snow: 0, blade: ['#6a6632', '#97805a'], leaves: ['#7a5370', '#6a4a5e', '#86616f', '#565c34'], needle: '#b7c4a4', zenith: '#78838f', horizon: '#aeb4b6', sun: '#e6e8ea', sunI: 3.1, el: 38, az: 40, hemi: 3.7, ground: '#6a6650', fog: .00095, cloud: .9, mixP: .95 },
+  aube: { gA: '#445a2b', gB: '#6d7a40', litter: '#54412b', rock: '#85807a', dirt: '#6d5b45', snow: 0, blade: ['#577032', '#9aa05c'], leaves: ['#6f8a3c', '#88993f', '#5c7634'], needle: '#cbdcb2', zenith: '#6a93bf', horizon: '#f0cfa6', sun: '#ffd09a', sunI: 3.7, el: 13, az: 76, hemi: 2.4, ground: '#5f5c40', fog: .00145, cloud: .4, mixP: .7 },
+  nuit: { gA: '#6b6a64', gB: '#85827a', litter: '#3f3a36', rock: '#6d7076', dirt: '#77746f', snow: 1, blade: ['#a7a38f', '#c9c4ae'], leaves: ['#6a5a4c', '#75685a'], needle: '#cfdce4', zenith: '#33476b', horizon: '#5c7090', sun: '#b9ccff', sunI: 2.3, el: 30, az: 72, hemi: 1.9, ground: '#7484a0', fog: .00055, cloud: .1, mixP: .93, nuit: 1 },
 };
 
 const U = { t: { value: 0 }, wind: { value: new THREE.Vector2(1, 0) } };
@@ -209,8 +214,10 @@ class World {
   }
   raw(x, z) {
     const N = this.N, d = Math.hypot(x, z);
-    let h = 95 * N.fbm(x / 430 + 3, z / 430, 3) + 16 * N.fbm(x / 95, z / 95 + 5, 3) + 1.5 * N.n(x / 19, z / 19);
-    const m = smooth(700, 3000, d); if (m > 0) { const wx = x + 260 * N.fbm(x / 700 + 9, z / 700, 3), wz = z + 260 * N.fbm(x / 700, z / 700 + 31, 3); let rd = 0, a = .55, k = 1, w = 1; for (let i = 0; i < 6; i++) { const v = N.n(wx / 1350 * k + 40, wz / 1350 * k + 11); let q = 1.08 - Math.sqrt(v * v + (i ? .0016 : .012)) * 1.9; q = Math.max(0, q); q *= q * w; w = clamp(q * 1.7, 0, 1); rd += q * a; a *= .48; k *= 2.07; } h += m * (60 + 640 * rd); }
+    let h = 95 * (this.cfg.relief ?? 1) * N.fbm(x / 430 + 3, z / 430, 3) + 16 * N.fbm(x / 95, z / 95 + 5, 3) + 1.5 * N.n(x / 19, z / 19);
+    const m = smooth(700, 3000, d); if (m > 0) { const wx = x + 260 * N.fbm(x / 700 + 9, z / 700, 3), wz = z + 260 * N.fbm(x / 700, z / 700 + 31, 3); let rd = 0, a = .55, k = 1, w = 1; for (let i = 0; i < 6; i++) { const v = N.n(wx / 1350 * k + 40, wz / 1350 * k + 11); let q = 1.08 - Math.sqrt(v * v + (i ? .0016 : .012)) * 1.9; q = Math.max(0, q); q *= q * w; w = clamp(q * 1.7, 0, 1); rd += q * a; a *= .48; k *= 2.07; } h += m * (60 + 640 * rd) * (this.cfg.monts ?? 1); }
+    // plateaux étagés : paliers séparés par des falaises
+    const s = this.cfg.paliers; if (s) { const t = h / s, f = Math.floor(t); h = lerp(h, (f + smooth(.42, .72, t - f)) * s, .88); }
     return h;
   }
   shaped(x, z) {
@@ -244,7 +251,7 @@ class World {
       if (t > -4 && t < D) { const hw = 7 + t / D * (c.r + 4); f *= smooth(hw, hw * 1.35, lat); }
     } else f *= smooth(14, 55, Math.hypot(x - p.x, z - p.z));
     if (this.height(x, z) < this.waterY + 1.2) f = 0;
-    return f * smooth(.95, .6, this.slope(x, z));
+    return f * smooth(.95, .6, this.slope(x, z)) * (this.B.arbres ?? 1);
   }
   buildTerrain(B) {
     const W = GN + 1, pos = new Float32Array(W * W * 3), nor = new Float32Array(W * W * 3), f = new Float32Array(W * W), H = this.H, idx = [], v = V3();
@@ -254,7 +261,7 @@ class World {
       v.set(H[j * W + Math.max(0, i - 1)] - H[j * W + Math.min(GN, i + 1)], 2 * CELL, H[Math.max(0, j - 1) * W + i] - H[Math.min(GN, j + 1) * W + i]).normalize(); nor.set([v.x, v.y, v.z], k * 3);
       f[k] = this.forest(x, z);
       const c = this.cfg.camp, bare = c && !c.fill ? smooth(c.r * 1.15, c.r * .8, Math.hypot(x - c.x, z - c.z)) : 0;
-      let g = (1 - f[k] * .75) * smooth(.84, .92, v.y) * (1 - bare * .93) * smooth(this.waterY + .3, this.waterY + 2, H[k]); if (B.snow === 1) g *= .4;
+      let g = (1 - f[k] * .75) * smooth(.84, .92, v.y) * (1 - bare * .93) * smooth(this.waterY + .3, this.waterY + 2, H[k]); if (B.snow === 1) g *= .4; g *= B.herbe ?? 1;
       tex.set([H[k], g, 0, 1], k * 4);
       if (i < GN && j < GN) idx.push(k, k + W, k + 1, k + 1, k + W, k + W + 1);
     }
@@ -263,7 +270,7 @@ class World {
     const mat = this.groundMat(B), m = new THREE.Mesh(g, mat); m.receiveShadow = true; this.group.add(m);
     // montagnes lointaines : grille resserrée au centre
     const F = coarse ? 170 : 260, G = F + 1, P2 = [], f2 = [], I2 = [], co = i => { const s = i / F * 2 - 1; return Math.sign(s) * (Math.abs(s) * 900 + Math.abs(s) ** 3 * 5600); };
-    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = co(i), z = co(j), e = Math.max(Math.abs(x), Math.abs(z)); P2.push(x, this.raw(x, z) - (e < HALF - 6 ? 60 : e < HALF + 30 ? 1.5 : 0), z); f2.push(smooth(-.2, .1, this.N.fbm(x / 210 + 60, z / 210 + 31, 3)) * .8); if (i < F && j < F) { const k = j * G + i; if (Math.max(Math.abs(co(i)), Math.abs(co(i + 1))) < HALF - 60 && Math.max(Math.abs(co(j)), Math.abs(co(j + 1))) < HALF - 60) continue; I2.push(k, k + G, k + 1, k + 1, k + G, k + G + 1); } }
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = co(i), z = co(j), e = Math.max(Math.abs(x), Math.abs(z)); P2.push(x, this.raw(x, z) - (e < HALF - 6 ? 60 : e < HALF + 30 ? 1.5 : 0), z); f2.push(smooth(-.2, .1, this.N.fbm(x / 210 + 60, z / 210 + 31, 3)) * .8 * (B.loin ?? 1)); if (i < F && j < F) { const k = j * G + i; if (Math.max(Math.abs(co(i)), Math.abs(co(i + 1))) < HALF - 60 && Math.max(Math.abs(co(j)), Math.abs(co(j + 1))) < HALF - 60) continue; I2.push(k, k + G, k + 1, k + 1, k + G, k + G + 1); } }
     const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); g2.setAttribute('aF', new THREE.Float32BufferAttribute(f2, 1)); g2.setIndex(I2); g2.computeVertexNormals(); this.group.add(new THREE.Mesh(g2, mat));
   }
   buildSky(B) {
