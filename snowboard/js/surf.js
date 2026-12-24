@@ -4,8 +4,9 @@ const TAILLES = { petite: 2.1, moyenne: 3.2, grosse: 5 };
 const surf = {
   pret: false, mode: store.get('surf.mode', 'compet'), taille: store.get('surf.taille', 'moyenne'), p: new V3(), v: new V3(), up: new V3(0, 1, 0), f: new V3(0, 0, -1), camP: new V3(), look: new V3(), notes: [], t: 0, vagues: 3,
   init() {
-    this.sc = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, .12, 9000); this.o = new Vague(this.sc, jeu.r); const m = { U: this.o.U }; this.gerbe = new Spray(this.sc, m); this.brume = new Spray(this.sc, m); this.rider = new Rider(this.sc, { surf: true }); this.pret = true; this.ambiance(jeu.amb); this.size();
+    this.sc = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, .12, 9000); this.o = new Vague(this.sc, jeu.r); const m = { U: this.o.U }; this.gerbe = new Spray(this.sc, m); this.brume = new Spray(this.sc, m); this.rider = new Rider(this.sc, { surf: true }); this.pret = true; this.lieu(jeu.spot); this.size();
   },
+  lieu(k) { SP = SPOTS[k] || SPOTS.lagon; if (!this.pret) return; this.o.lieu(); this.rider.combi.value = SP.combi; this.ambiance(jeu.amb); jeu.r.toneMappingExposure = this.o.exp; },
   ambiance(a) { if (!this.pret) return; this.o.ambiance(a); this.rider.setEnv(this.o.env); },
   size() { if (!this.pret) return; this.cam.aspect = innerWidth / innerHeight; this.port = innerWidth < innerHeight; this.cam.updateProjectionMatrix(); },
   entrer() { // premier passage : on construit la vague
@@ -16,10 +17,10 @@ const surf = {
   nouvelle() { this.notes = []; this.fini = false; this.depart(); ecran('jeu'); this.annonce(); },
   annonce() { dire(this.mode === 'compet' ? `Vague ${this.notes.length + 1} sur ${this.vagues}` : 'La série arrive'); },
   depart() { // on rame devant la vague qui se lève
-    const o = this.o; this.Hv = TAILLES[this.taille] * (.92 + .16 * Math.random()); o.H = this.Hv; o.m = 0; o.zc = 0; this.ph = Math.random() * 60; Object.assign(this, { sol: true, crash: 0, pou: null, rame: 2.6, leve: 0, s: VA + 34, sp: 0, ang: -.5, lean: 0, air: 0, spin: 0, th: 0, brut: 0, tube: 0, tubeT: 0, tubeMax: 0, dist: 0, chrono: 0, souffle: 1, charge: 0, vmax: 0, lift: 0, crouch: .3, brk: 0, pump: 0, pumpT: 9, manT: 9, manA: 0, sortie: 0, calme: 0, figures: [], secousse: 0, brV: 0, comp: 0, vp: null, ay: 0, ax: 0, dedans: false, prev: 0, creuseA: false, tomb: 0, grabT: 0 });
+    const o = this.o; this.Hv = TAILLES[this.taille] * SP.taille * (.92 + .16 * Math.random()); o.H = this.Hv; o.m = 0; o.zc = 0; this.ph = Math.random() * 60; Object.assign(this, { sol: true, crash: 0, pou: null, rame: 2.6, leve: 0, s: VA + 34, sp: 0, ang: -.5, lean: 0, air: 0, spin: 0, th: 0, brut: 0, tube: 0, tubeT: 0, tubeMax: 0, dist: 0, chrono: 0, souffle: 1, charge: 0, vmax: 0, lift: 0, crouch: .3, brk: 0, pump: 0, pumpT: 9, manT: 9, manA: 0, sortie: 0, calme: 0, figures: [], secousse: 0, brV: 0, comp: 0, vp: null, ay: 0, ax: 0, dedans: false, prev: 0, creuseA: false, tomb: 0, grabT: 0 });
     this.p.set(0, 0, -7.5 * o.H); const q = o.point(this.s, this.p.z); this.p.copy(q.p); this.up.copy(q.n); this.v.set(0, 0, -this.pic() * .8); this.camSnap = true; this.sil = []; this.rider.droit(); this.rider.board.visible = true;
   },
-  pic() { return 4.75 * Math.sqrt(this.o.H); }, // vitesse à laquelle la vague se referme
+  pic() { return 4.75 * SP.vif * Math.sqrt(this.o.H); }, // vitesse à laquelle la vague se referme
   points(n, t) { const k = t.replace(/^Gros r/, 'R').replace(/ de .*| \d.*/, ''), deja = this.figures.filter(f => f === k).length; n = Math.round(n * Math.pow(.80, deja) / 10) * 10; // une figure répétée rapporte de moins en moins
     this.brut += n; this.figures.push(k); if (n || !deja) dire(n ? `${t}  +${n}` : t); },
   note() { return 10 * (1 - Math.exp(-this.brut / 1250)); },
@@ -27,7 +28,7 @@ const surf = {
   onde(dt) { // évolution de la vague : murs et sections creuses alternent, le pic garde le surfeur à portée
     const o = this.o, u = (this.p.z - o.zc) / o.H; this.u = u; if (this.crash || this.fini || this.calme) { o.zc -= this.pic() * dt; if (this.calme) o.H = Math.max(this.Hv * .25, o.H - this.Hv * .10 * dt); return; }
     if (this.rame) { const k = 1 - this.rame / 2.6; o.H = this.Hv * lerp(.42, 1, smooth(0, 1, k)); o.zc = this.p.z + lerp(9.5, 5.2, k) * o.H; o.m = 0; return; }
-    o.H += (this.Hv * (1 + .07 * Math.sin(this.chrono * .33 + this.ph)) - o.H) * dt; const cyc = (this.chrono + 2) % 13, cible = cyc > 6.5 ? 1 : .12; o.m += clamp(cible - o.m, -dt * .55, dt * .75); if (cyc > 5.6 && !this.creuseA) { this.creuseA = true; if (!this.tubeT) dire('Section creuse'); } if (cyc < 5) this.creuseA = false;
+    o.H += (this.Hv * (1 + .07 * Math.sin(this.chrono * .33 + this.ph)) - o.H) * dt; const [pe, de] = SP.cyc, cyc = (this.chrono + 2) % pe, cible = cyc > de ? SP.creux : SP.mur; o.m += clamp(cible - o.m, -dt * (this.tubeT ? .30 : .55), dt * .75); if (cyc > de - .9 && !this.creuseA) { this.creuseA = true; if (!this.tubeT) dire('Section creuse'); } if (cyc < de - 1.5) this.creuseA = false;
     const el = u < -3.2 ? 1 + (-3.2 - u) * .050 : 1 - .22 * smooth(.5, 4.5, u) * (this.taille === 'grosse' ? .7 : 1); o.zc -= this.pic() * el * (1 + .06 * o.m) * dt;
   },
   phys(dt) {
@@ -89,7 +90,7 @@ const surf = {
     if (fin) return this.bilan(); dire(`Note : ${n.toFixed(2).replace('.', ',')}`); this.fini = false; this.depart(); if (this.mode !== 'compet') { const b = store.get('surf.record', 0); if (n > b) store.set('surf.record', n); }
   },
   bilan() {
-    this.fini = true; const f = v => v.toFixed(2).replace('.', ','), t = [...this.notes].sort((a, b) => b - a), s = (t[0] || 0) + (t[1] || 0), k = 'surf.total.' + this.taille, b = store.get(k, 0), neuf = s > b; if (neuf) store.set(k, s); $('rH').textContent = `${f(s)} sur 20`; $('rB').textContent = neuf ? 'Nouveau record personnel' : 'Record : ' + f(b); $('rT').textContent = this.notes.map(f).join(' · '); $('rP').textContent = this.meilleurTube ? this.meilleurTube.toFixed(1).replace('.', ',') + ' s' : 'aucun'; $('rV').textContent = Math.round((this.vMeil || 0) * 3.6) + ' km/h'; $('cla').innerHTML = ''; this.depart(); this.rame = 2.6; ecran('fin');
+    this.fini = true; const f = v => v.toFixed(2).replace('.', ','), t = [...this.notes].sort((a, b) => b - a), s = (t[0] || 0) + (t[1] || 0), k = 'surf.total.' + this.taille + (SP === SPOTS.lagon ? '' : '.' + jeu.spot), b = store.get(k, 0), neuf = s > b; if (neuf) store.set(k, s); $('rH').textContent = `${f(s)} sur 20`; $('rB').textContent = neuf ? 'Nouveau record personnel' : 'Record : ' + f(b); $('rT').textContent = this.notes.map(f).join(' · '); $('rP').textContent = this.meilleurTube ? this.meilleurTube.toFixed(1).replace('.', ',') + ' s' : 'aucun'; $('rV').textContent = Math.round((this.vMeil || 0) * 3.6) + ' km/h'; $('cla').innerHTML = ''; this.depart(); this.rame = 2.6; ecran('fin');
   },
 
   /* ---- embruns ---- */
@@ -130,7 +131,7 @@ const surf = {
     if (jeu.vue === 1) { T = new V3(-2.9 * H - 2, .55 * H + 1, p.z - 3.2); L = new V3(-.35 * H, .50 * H, p.z + 1.1); } // depuis le chenal
     else { const u = (p.z - o.zc) / H, D = port ? 5.4 : 4.7, zc = Math.min(p.z + D, o.zc + (o.fond() - 1.1) * H), z = Math.max(zc, p.z + 2.3); T = new V3(p.x - lerp(1.9, .35, this.tb), p.y + lerp(1.75, .95, this.tb), z); const hu = (T.z - o.zc) / H; if (hu > -1) { const b = smooth(-1, .7, hu); T.x = lerp(T.x, clamp(T.x, -.85 * H, -.30 * H), b); T.y = lerp(T.y, clamp(T.y, .30 * H, .60 * H), b); } L = new V3(p.x - lerp(.7, .5, this.tb), p.y + lerp(.75, .80, this.tb), p.z - 4.5); F += 14 * this.tb + 6; }
     if (this.crash) { const q = 3 - this.crash; T = new V3(Math.min(p.x - 3.6, -2.0 * H) - q * .5, .42 * H + 1.1, p.z - 3.6 - .4 * q); L = new V3(lerp(p.x, -.6 * H, .35), p.y * .7 + .3, p.z + .4); }
-    if (this.camSnap) { this.camP.copy(T); this.look.copy(L); this.camSnap = false; } this.camP.z += this.v.z * dt * .96; this.look.z += this.v.z * dt * .98; this.camP.lerp(T, k); this.look.lerp(L, 1 - Math.exp(-dt * 9)); const hs = o.sol(this.camP.x, this.camP.z); if (this.camP.y < hs + .35) this.camP.y = hs + .35;
+    if (this.camSnap) { this.camP.copy(T); this.look.copy(L); this.camSnap = false; } this.camP.z += this.v.z * dt * .96; this.look.z += this.v.z * dt * .98; this.camP.lerp(T, k); this.look.lerp(L, 1 - Math.exp(-dt * 9)); for (let i = 0; i < 14 && o.sol(this.camP.x, this.camP.z) > this.camP.y + .1; i++) this.camP.x -= .12 * H; /* le tube se referme : on s'écarte vers la plage au lieu de passer par-dessus */ const hs = o.sol(this.camP.x, this.camP.z); if (this.camP.y < hs + .35) this.camP.y = hs + .35;
     c.position.copy(this.camP); const j = .012 + this.secousse * .05; c.position.x += Math.sin(this.t * 23) * j; c.position.y += Math.sin(this.t * 31) * j; const rl = this.lean * .10; c.up.set(Math.sin(rl), 1, 0); c.lookAt(this.look); c.fov += (F + clamp(this.sp - 8, 0, 12) * .5 - c.fov) * (1 - Math.exp(-dt * 3)); c.updateProjectionMatrix();
   },
   hud() { if ((this.hT = (this.hT || 0) - 1) > 0) return; this.hT = 4; const f = v => v.toFixed(2).replace('.', ','); $('vit').textContent = Math.round((this.crash ? this.v.length() * .3 : this.vit()) * 3.6); $('place').textContent = f(this.note()); $('chr').textContent = this.mode === 'compet' ? `Vague ${Math.min(this.vagues, this.notes.length + 1)} / ${this.vagues}` : `Vague ${this.notes.length + 1}`; $('pts').textContent = Math.round(this.brut); $('alt').textContent = this.tubeT > .3 ? `Tube : ${this.tubeT.toFixed(1).replace('.', ',')} s` : `Houle de ${this.Hv.toFixed(1).replace('.', ',')} m`; $('souf').style.transform = `scaleX(${this.souffle})`; $('prog').style.transform = `scaleX(${clamp(this.chrono / 46, 0, 1)})`; },
@@ -151,5 +152,6 @@ const V3b = new V3();
 
 /* ---------- Raccord avec le reste du jeu ---------- */
 segs('modeS', 'modeS', v => { jeu.modeS = surf.mode = v; store.set('surf.mode', v); infos(); }); segs('taille', 'taille', v => { jeu.taille = surf.taille = v; store.set('surf.taille', v); if (surf.pret) surf.depart(); infos(); });
-surf.infos = () => { const b = store.get('surf.total.' + surf.taille, 0), r = store.get('surf.record', 0), f = v => v.toFixed(2).replace('.', ','); $('rec').textContent = surf.mode === 'compet' ? (b ? `Record : ${f(b)} sur 20.` : 'Trois vagues, les deux meilleures notes comptent.') : (r ? `Meilleure vague : ${f(r)} sur 10.` : 'Autant de vagues que vous voulez.'); };
+segs('spot', 'spot', v => { jeu.spot = v; store.set('spot', v); surf.lieu(v); if (surf.pret) surf.depart(); infos(); }); SP = SPOTS[jeu.spot] || SPOTS.lagon;
+surf.infos = () => { const b = store.get('surf.total.' + surf.taille + (SP === SPOTS.lagon ? '' : '.' + jeu.spot), 0), r = store.get('surf.record', 0), f = v => v.toFixed(2).replace('.', ','); $('rec').textContent = SP.phrase + ' ' + (surf.mode === 'compet' ? (b ? `Record : ${f(b)} sur 20.` : 'Trois vagues, les deux meilleures notes comptent.') : (r ? `Meilleure vague : ${f(r)} sur 10.` : 'Autant de vagues que vous voulez.')); };
 infos();

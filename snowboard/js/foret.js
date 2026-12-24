@@ -116,7 +116,7 @@ function bloc(gr) {
 }
 Monde.prototype.matRoche = function () {
   const m = new THREE.MeshStandardMaterial({ roughness: .92 });
-  m.onBeforeCompile = sh => { sh.uniforms.grain = this.U.grain;
+  m.onBeforeCompile = sh => { sh.uniforms.grain = this.U.grain; sh.uniforms.uRo = this.U.uRo;
     sh.vertexShader = 'varying vec3 vW,vN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(instanceMatrix*vec4(position,1.)).xyz;vN=normalize(mat3(instanceMatrix)*normal);');
     sh.fragmentShader = 'varying vec3 vW,vN;uniform sampler2D grain;float gH;\n' + ROCHE + sh.fragmentShader.replace('#include <color_fragment>', `
       float a=tri(.33),b=tri(1.1),c=tri(4.),hr;vec3 ro=roche(a,b,c,hr);
@@ -128,8 +128,8 @@ Monde.prototype.matRoche = function () {
 /* ---------- Chalets d'alpage ---------- */
 const ROCHE = `vec4 tri4(float e){vec3 b=abs(vN);b*=b;b/=b.x+b.y+b.z;vec4 X=texture2D(grain,vW.yz*e),Y=texture2D(grain,vW.xz*e),Z=texture2D(grain,vW.xy*e);vec2 x=X.rg-.5,y=Y.rg-.5,z=Z.rg-.5;return vec4(vec3(0.,x)*b.x+vec3(y.x,0.,y.y)*b.y+vec3(z,0.)*b.z,X.a*b.x+Y.a*b.y+Z.a*b.z);}
   float tri(float e){vec3 b=abs(vN);b/=b.x+b.y+b.z;return texture2D(grain,vW.yz*e).a*b.x+texture2D(grain,vW.xz*e).a*b.y+texture2D(grain,vW.xy*e).a*b.z;}
-  vec3 roche(float a,float b,float c,out float h){float st=texture2D(grain,vec2(vW.y*.42+vW.x*.10+a*.22,.3)).a,s2=texture2D(grain,vec2(vW.y*1.7+a*.5,.7)).a,fi=smoothstep(.055,.0,abs(b-.5))*smoothstep(.64,.40,a);
-    float ma=tri(.031);vec3 r=mix(vec3(.075,.077,.088),vec3(.33,.325,.325),clamp(a*.45+st*.75+s2*.30-.32+(ma-.5)*.5,0.,1.))*(.66+.68*c);r=mix(r,vec3(.27,.19,.135),.34*smoothstep(.54,.70,ma+(a-.5)*.4));r=mix(r,vec3(.35,.37,.24),.4*smoothstep(.68,.78,b)*smoothstep(.1,.6,vN.y));h=a*.10+s2*.07+b*.05+c*.014-fi*.04;return r*(1.-.72*fi);}\n`;
+  uniform vec4 uRo;vec3 roche(float a,float b,float c,out float h){float st=texture2D(grain,vec2(vW.y*.42+vW.x*.10+a*.22,.3)).a,s2=texture2D(grain,vec2(vW.y*1.7+a*.5,.7)).a,fi=smoothstep(.055,.0,abs(b-.5))*smoothstep(.64,.40,a);
+    float ma=tri(.031);vec3 r=mix(vec3(.075,.077,.088),vec3(.33,.325,.325),clamp(a*.45+st*.75+s2*.30-.32+(ma-.5)*.5,0.,1.))*(.66+.68*c);r=mix(r,vec3(.27,.19,.135),.34*smoothstep(.54,.70,ma+(a-.5)*.4));r=mix(r,vec3(.35,.37,.24),.4*smoothstep(.68,.78,b)*smoothstep(.1,.6,vN.y));float lu=dot(r,vec3(.33));r=mix(r,(lu*1.7+.10+.30*st*step(uRo.z,uRo.x))*uRo.rgb*(uRo.z>uRo.x?1.25:.92),uRo.w);h=a*.10+s2*.07+b*.05+c*.014-fi*.04;return r*(1.-.72*fi);}\n`;
 const chalet = k => { const d = 455 + k * 610, o = pisteW(d) + (CX ? 30 : 27); return { d, x: pisteX(d) + o, a: -.5 + .5 * hash(k, 9), non: Math.abs(d - lacD(lacK(d))) < 130 }; };
 Monde.prototype.makeChalet = function () {
   const L = [], bois = i => ['#5d4029', '#6b4a2e', '#543824', '#74522f'][i % 4], lw = 7, pr = 5.4, rl = .13;
@@ -179,10 +179,10 @@ Monde.prototype.fill = function (cx, cz) {
   }
   this.arbI.forEach((m, i) => m.count = nb[i]); this.farI.count = this.shadI.count = f; this.cel.needsUpdate = true;
   const nr = [0, 0]; for (const k of this.chunks.values()) for (const L of [k.rocks, k.blocs]) for (const o of L) { const i = o.a * 7 % 2 | 0; if (o.cache || nr[i] >= 150 || o.z > cz + 40) continue; M.compose(p.set(o.x, o.y, o.z), q.setFromEuler(e.set(0, o.a, 0)), s.setScalar(o.s)); this.rockI[i].setMatrixAt(nr[i]++, M); } this.rockI.forEach((m, i) => m.count = nr[i]);
-  const k0 = Math.max(0, Math.ceil((-cz - 40 - 455) / 610)); let h = 0; for (let k = k0; k < k0 + 2; k++) { const C = chalet(k); if (C.non || FR) continue; M.compose(p.set(C.x, base(C.x, -C.d) - .35, -C.d), q.setFromEuler(e.set(0, C.a - Math.PI / 2, 0)), s.setScalar(1)); for (const m of this.chaI) m.setMatrixAt(h, M); h++; } for (const m of this.chaI) m.count = h;
+  const k0 = Math.max(0, Math.ceil((-cz - 40 - 455) / 610)); let h = 0; for (let k = k0; k < k0 + 2; k++) { const C = chalet(k); if (C.non || FR || !LI.chalet) continue; M.compose(p.set(C.x, base(C.x, -C.d) - .35, -C.d), q.setFromEuler(e.set(0, C.a - Math.PI / 2, 0)), s.setScalar(1)); for (const m of this.chaI) m.setMatrixAt(h, M); h++; } for (const m of this.chaI) m.count = h;
   let b = 0; const d0 = Math.max(0, Math.floor((-cz - 25) / 30));
   for (let i = d0; i < d0 + 26; i++) for (const sd of [-1, 1]) { const d = i * 30 + 8, x = pisteX(d) + sd * (pisteW(d) + .6); M.makeTranslation(x, base(x, -d) - .15, -d); for (const m of [this.poleI, this.topI, this.discI]) m.setMatrixAt(b, M); b++; }
-  for (const m of [this.poleI, this.topI, this.discI]) m.count = FR ? 0 : b; for (const m of [this.towI, this.cable, ...this.chairI]) m.visible = !FR;
+  for (const m of [this.poleI, this.topI, this.discI]) m.count = FR ? 0 : b; for (const m of [this.towI, this.cable, ...this.chairI]) m.visible = !FR && LI.lift;
   const kk = Math.max(0, Math.ceil((-cz - KICK.first - 15) / KICK.every)); for (let i = 0; i < 3; i++) { const want = kk + i, K = this.kicks[want % 3]; if (K.k !== want) this.placeKick(K, want); }
   const p0 = this.p0 = Math.floor((-cz - 60) / 72), C = this.cable.geometry.attributes.position, A1 = new V3(); let v = 0;
   for (let i = 0; i < this.NP; i++) {

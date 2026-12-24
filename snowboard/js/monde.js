@@ -20,9 +20,9 @@ function noise(x, y) {
 /* ---------- Relief ---------- */
 let FR = false; // freeride : face rocheuse, sans piste
 let CX = false; // parcours de cross : sinueux, étroit, virages relevés, bosses
-const axe = d => 45 * Math.sin(d * .0035) + 22 * Math.sin(d * .0081 + 2) - 20;
+const axe = d => LI.axe[0] * Math.sin(d * .0035 + LI.axe[2]) + LI.axe[1] * Math.sin(d * .0081 + 2 + LI.axe[2]) - 20;
 const pisteX = d => axe(d) + (CX ? 20 * smooth(50, 170, d) * Math.sin(d * .022) : 0);
-const pisteW = d => FR ? 34 : CX ? 12 : 17 + 4 * Math.sin(d * .006);
+const pisteW = d => FR ? 34 : CX ? 12 : LI.large[0] + LI.large[1] * Math.sin(d * .006);
 const liftX = d => CX ? axe(d) - 46 : axe(d) - pisteW(d) - 10.5;
 function crossH(o, d) {
   const w = 12, a = Math.abs(o), s = Math.sin(d * .022), ext = o * Math.sign(s) / w; // côté extérieur du virage
@@ -40,26 +40,26 @@ function pli(d) { // distance « utile » : figée pendant la traversée du repl
   const k = Math.floor(q / LAC.every), r = LAC.ramp, L = LAC.plat, e = q - k * LAC.every, I = t => t * t * t * (1 - t / 2);
   return d - k * (L + r) - (e < r ? r * I(e / r) : e < r + L ? r / 2 + e - r : e < 2 * r + L ? r / 2 + L + (e - r - L) - r * I((e - r - L) / r) : L + r);
 }
-const profil = d => { const s = pli(d); return -s * (FR ? .46 : .30) + 14 * Math.sin(s * .0045) + 5 * Math.sin(s * .013 + 1); };
+const profil = d => { const s = pli(d); return -s * (FR ? LI.pente + .16 : LI.pente) + 14 * Math.sin(s * .0045) + 5 * Math.sin(s * .013 + 1); };
 const lacY = k => profil(lacD(k));
 const rive = (k, a) => 1 + .16 * noise(Math.cos(a) * 1.7 + k * 9 + 3, Math.sin(a) * 1.7);
 function lacR(x, d) { // 1 sur la rive, moins à l'intérieur
   const k = lacK(d), v = (d - lacD(k)) / LAC.rz; if (Math.abs(v) > 1.9) return 9; const u = (x - lacX(k)) / LAC.rx; return Math.hypot(u, v) / rive(k, Math.atan2(v, u));
 }
 const surGlace = (x, d) => lacR(x, d) < .97;
-const plaque = (x, d) => FR ? 0 : smooth(.36, .56, noise(x / 6 + 50, d / 17)) * smooth(-1, -4, Math.abs(x - pisteX(d)) - pisteW(d)) * smooth(60, 110, d);
+const plaque = (x, d) => FR ? 0 : smooth(LI.plaque, LI.plaque + .20, noise(x / 6 + 50 + LI.o, d / 17)) * smooth(-1, -4, Math.abs(x - pisteX(d)) - pisteW(d)) * smooth(60, 110, d);
 function base(x, z) {
   const d = -z, R = lacR(x, d), k = R < 1.5 ? 1 - smooth(1, 1.5, R) : 0;
   return k === 1 ? lacY(lacK(d)) : k ? lerp(versant(x, z), lacY(lacK(d)), k) : versant(x, z);
 }
 /* Face de freeride : éperons rocheux qui dessinent des couloirs, barres à sauter percées de passages enneigés */
-const barre = k => { const d = 175 + k * 118 + (hash(k, 21) - .5) * 26; return { d, h: Math.min(7, 2.7 + k * .4) * (.62 + .55 * hash(k, 22)), non: k < 0 || Math.abs(d - lacD(lacK(d))) < 155, c: [(hash(k, 23) - .5) * 46, (hash(k, 24) - .5) * 46] }; };
+const barre = k => { const K = k + LI.o, d = 175 + k * 118 + (hash(K, 21) - .5) * 26; return { d, h: Math.min(7, 2.7 + k * .4) * (.62 + .55 * hash(K, 22)), non: k < 0 || Math.abs(d - lacD(lacK(d))) < 155, c: [(hash(K, 23) - .5) * 46, (hash(K, 24) - .5) * 46] }; };
 const ligne = d => 13 * Math.sin(d * .017) + 6 * Math.sin(d * .041 + 1); // l'itinéraire le plus sûr
 const levre = (k, b, x) => b.d + 8 * noise(x / 15 + k * 5, k * 3.3) + 1.3 * noise(x / 2.7, k * 1.7);
 const passage = (b, o) => smooth(2.6, 5.6, Math.min(Math.abs(o - b.c[0]), Math.abs(o - b.c[1])));
 function faceH(x, d, o) {
   const deb = smooth(45, 110, d) * smooth(85, 140, Math.abs(d - lacD(lacK(d)))); if (!deb) return 0;
-  const rb = smooth(-.02, .24, noise(o / 17 + 3, d / 62 + 20)) * smooth(4.5, 9.5, Math.abs(o - ligne(d))); let y = rb ? rb * (5.2 + 2.6 * noise(x / 6, d / 9) + 1.1 * noise(x / 2.2, d / 3)) : 0;
+  const rb = smooth(-.02, .24, noise(o / 17 + 3 + LI.o, d / 62 + 20)) * smooth(4.5, 9.5, Math.abs(o - ligne(d))); let y = rb ? rb * (5.2 + 2.6 * noise(x / 6, d / 9) + 1.1 * noise(x / 2.2, d / 3)) : 0;
   const k0 = Math.floor((d - 175) / 118); for (let k = k0; k <= k0 + 1; k++) { const b = barre(k); if (b.non || Math.abs(d - b.d) > 62) continue; const e = d - levre(k, b, x), f = e < 0 ? smooth(-46, -1, e) : 1 - smooth(0, 1.5 + .25 * b.h, e); if (f) y += b.h * passage(b, o) * f; }
   return y * deb;
 }
@@ -67,19 +67,20 @@ function versant(x, z) {
   const d = -z;
   let y = profil(d);
   const o = x - pisteX(d), u = Math.abs(o) - pisteW(d);
-  y += .33 * noise(x / 30, d / 30);
+  y += .33 * noise(x / 30 + LI.o, d / 30); if (LI.murs && u > 0) y += falaise(x, d, o, u);
   if (CX) y += crossH(o, d);
   if (FR) { y += faceH(x, d, o) + .5 * noise(x / 9, d / 11); if (u > 0) { const t = smooth(0, 18, u); const fi = 1 - smooth(40, 95, u); y += t * (.40 * u + 13 * (1 - Math.abs(2 * noise(x / 34 + 9, d / 46))) * smooth(4, 34, u) + fi * (4 * (1 - Math.abs(2 * noise(x / 11, d / 13))) + 1.2 * noise(x / 4, d / 5))); } return y; }
   if (u > 0) {
     const t = smooth(0, 16, u);
     y += t * (2.6 * noise(x / 23 + 9, d / 27) + .75 * noise(x / 8, d / 9 + 40) + .8);
+    if (LI.murs) return y; if (LI.mont === 1) return y + .07 * u * smooth(0, 30, u) + 2.2 * noise(x / 40, d / 44) * smooth(10, 40, u); if (LI.mont === 2) return y + (.18 * u + 11 * (noise(x / 40 + 5, d / 48) + .25) + 2.4 * noise(x / 13, d / 15)) * smooth(4, 60, u);
     y += o < 0 ? .30 * u * smooth(0, 30, u) + 6 * smooth(40, 160, u) * (noise(x / 70, d / 70) + .3)
                : -.10 * u * smooth(10, 60, u) - .0009 * u * u;
   }
   return y;
 }
 const KICK = { first: 240, every: 190, len: 10, half: 3.6, h: 1.75 };
-function kicker(k) { const d = KICK.first + k * KICK.every; return { d, non: FR || Math.abs(d - lacD(lacK(d))) < 95, x: pisteX(d) + (CX ? 0 : (hash(k, 3) - .5) * 14) }; }
+function kicker(k) { const d = KICK.first + k * KICK.every; return { d, non: FR || Math.abs(d - lacD(lacK(d))) < 95, x: pisteX(d) + (CX ? 0 : (hash(k + LI.o, 3) - .5) * 14 * LI.porte) }; }
 function kickH(x, d) {
   const k = Math.round((d - KICK.first + KICK.len / 2) / KICK.every); if (k < 0) return 0;
   const c = kicker(k); if (c.non) return 0; const s = (d - c.d + KICK.len) / KICK.len, w = Math.abs(x - c.x);
@@ -134,7 +135,7 @@ let GRAIN = { value: null }; // partagé avec le tissu des vêtements
 class Monde {
   constructor(scene, renderer) {
     this.scene = scene; this.renderer = renderer;
-    CIEL = this.U = { t: { value: 0 }, grain: { value: grainTexture() }, sunDir: { value: new V3() }, sunC: { value: new THREE.Color() }, haze: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, cloud: { value: 0 } };
+    CIEL = this.U = { t: { value: 0 }, grain: { value: grainTexture() }, sunDir: { value: new V3() }, sunC: { value: new THREE.Color() }, haze: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, cloud: { value: 0 }, aurore: { value: 0 }, uRo: { value: new THREE.Vector4() }, uMo: { value: new THREE.Vector3(0, 1, 1) } };
     GRAIN.value = this.U.grain.value;
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true;
     const s = this.sun.shadow; s.mapSize.set(2048, 2048); Object.assign(s.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 420 }); s.bias = -.0006; s.normalBias = .05; s.radius = 3;
@@ -146,11 +147,11 @@ class Monde {
   }
 
   parcours(m) { // change de tracé : tout le relief est refait
-    const cx = m === 'cross', fr = m === 'libre'; if (cx === CX && fr === FR) return; CX = cx; FR = fr; this.cours = null; this.uFR.value = fr ? 1 : 0; KICK.half = cx ? 8.5 : 3.6;
+    const cx = m === 'cross', fr = m === 'libre'; if (cx === CX && fr === FR && this.li === LI) return; if (this.li !== LI) { this.li = LI; LAC.d = LI.lac; KICK.h = LI.tremplin; this.U.uRo.value.set(...LI.roche); this.U.uMo.value.set(LI.neigeM, LI.foretM, LI.mer); this.mount.geometry = this.monts[LI.mont] ||= this.massif(LI.mont); this.lacI = -1; } CX = cx; FR = fr; this.cours = null; this.uFR.value = fr || LI.murs || LI.mont === 2 ? 1 : 0; KICK.half = cx ? 8.5 : 3.6;
     for (const c of this.chunks.values()) { c.mesh.visible = false; this.free.push(c); } this.chunks.clear(); this.pyl.clear(); this.lastFill.x = 1e9; for (const K of this.kicks) K.k = -1;
   }
   ambiance(name) {
-    const A = this.A = AMBIANCES[name], U = this.U;
+    const A = this.A = { ...AMBIANCES[name], ...(LI.amb && LI.amb[name]) }, U = this.U; U.aurore.value = A.aurore || 0;
     U.sunDir.value.set(...A.sun).normalize(); U.sunC.value.set(A.sunC); U.haze.value.set(A.haze); U.zen.value.set(A.zen); U.cloud.value = A.cloud;
     this.sun.color.set(A.sunC); this.sun.intensity = A.sunI; this.hemi.color.set(A.sky); this.hemi.groundColor.set(A.gnd); this.hemi.intensity = A.hemi;
     this.scene.fog.color.set(A.haze); this.scene.fog.density = A.fog; this.renderer.toneMappingExposure = A.exp;
@@ -167,7 +168,7 @@ class Monde {
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 48, 24), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.U,
       vertexShader: 'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 v;uniform vec3 sunDir,sunC,haze,zen;uniform float cloud,t;uniform sampler2D grain;
+      fragmentShader: `varying vec3 v;uniform vec3 sunDir,sunC,haze,zen;uniform float cloud,t,aurore;uniform sampler2D grain;
       float n(vec2 p){return texture2D(grain,p).a;}
       void main(){vec3 d=normalize(v);float h=max(d.y,0.),s=max(dot(d,sunDir),0.);
         vec3 c=mix(haze,zen,1.-exp(-h*3.4));
@@ -177,6 +178,9 @@ class Monde {
         float f=n(p*.045*vec2(1.,2.3))*.5+n(p*.11*vec2(1.,1.7)+.3)*.28+n(p*.27)*.14+n(p*.6)*.08;
         float k=smoothstep(.60-cloud*.2,.86-cloud*.18,f)*smoothstep(.02,.2,h)*.75;
         c=mix(c,mix(haze,vec3(1.),.55)+sunC*pow(s,4.)*.35,k*(1.-step(.95,cloud)));
+        if(aurore>.5){ // étoiles et draperies
+          vec2 e=d.xz/(d.y+.35)*70.,ie=floor(e);float r=fract(sin(dot(ie,vec2(127.1,311.7)))*43758.5);c+=vec3(.8,.9,1.)*smoothstep(.13,.0,length(fract(e)-.5))*step(.955,r)*(r-.95)*26.*smoothstep(.05,.3,h);
+          float a=atan(d.x,-d.z);for(int i=0;i<3;i++){float f=float(i),b=h-(.13+.13*f+.09*sin(a*(1.7+f*.6)+f*2.2+t*.05)+.07*(n(vec2(a*.12+f*.3,t*.0015))-.5)),ra=n(vec2(a*.9+f*.37+t*.0016,.13+f*.2))*.7+n(vec2(a*3.7-t*.002,.5))*.5,k=smoothstep(-.035,.045,b)*exp(-max(b,0.)*(6.5+f*1.5))*(.25+.75*smoothstep(.40,.80,ra))*(.35+.65*smoothstep(.30,.65,n(vec2(a*.21+f*.4+t*.0007,.71))))*(1.-.22*f);c+=mix(vec3(.05,.95,.42),vec3(.42,.12,.75),smoothstep(.06,.34,b))*k*.62;}}
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -185,20 +189,21 @@ class Monde {
   }
 
   /* ---------- Chaîne de montagnes et mer de nuages ---------- */
-  makeMountains() {
+  massif(type) {
     const A = 560, R = 84, pos = new Float32Array((A + 1) * R * 3), idx = [];
     const ridge = (x, y) => { let s = 0, a = 1, w = 1, f = 1; for (let i = 0; i < 7; i++) { let n = 1 - Math.abs(noise(x * f + i * 17, y * f - i * 9)); n *= n; s += n * a * w; w = clamp(n * 1.7, 0, 1); a *= .43; f *= 2.05; } return s; };
     for (let j = 0; j < R; j++) for (let i = 0; i <= A; i++) {
       const a = (i % A) / A * Math.PI * 2, r = 1500 * Math.pow(4.4, j / (R - 1)), x = Math.sin(a) * r, z = -Math.cos(a) * r, k = (j * (A + 1) + i) * 3;
-      const env = smooth(1500, 3600, r) * (1 - .35 * smooth(5200, 6600, r));
-      const h = -780 + env * (ridge(x / 2900 + 3, z / 2900 + 8) * 900 - 120) + env * 520 * noise(x / 3000, z / 3000 + 5);
+      const h = MONTS[type](x, z, r, ridge);
       pos[k] = x; pos[k + 1] = h; pos[k + 2] = z;
       if (j && i) { const c = j * (A + 1) + i, b = c - A - 1; idx.push(b - 1, c - 1, b, b, c - 1, c); }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    this.mount = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, fog: false, uniforms: this.U,
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  }
+  makeMountains() {
+    this.monts = [this.massif(0)]; this.mount = new THREE.Mesh(this.monts[0], new THREE.ShaderMaterial({ side: THREE.DoubleSide, fog: false, uniforms: this.U,
       vertexShader: 'varying vec3 p,n;void main(){p=position;n=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 p,n;uniform vec3 sunDir,sunC,haze,zen;uniform sampler2D grain;uniform float t;
+      fragmentShader: `varying vec3 p,n;uniform vec3 sunDir,sunC,haze,zen,uMo;uniform vec4 uRo;uniform sampler2D grain;uniform float t;
       void main(){vec3 N=normalize(n);if(N.y<0.)N=-N;
         vec3 N0=N;float az=atan(p.x,p.z);
         // relief fin : arêtes et couloirs creusés dans le sens de la pente
@@ -207,12 +212,12 @@ class Monde {
         float h0=HM(vec2(0.)),e=14.,hx=HM(vec2(e,0.)),hz=HM(vec2(0.,e));float cou=texture2D(grain,vec2(az*5.5,p.y*.00035+.2)).a,cf=texture2D(grain,vec2(az*19.,p.y*.0011)).a;
         vec2 gd=vec2(h0-hx,h0-hz)/e;N=normalize(N+vec3(gd.x,0.,gd.y)*.72);
         vec4 a=texture2D(grain,p.xz*.0011),b=texture2D(grain,vec2(p.x+p.z*.6,p.y*1.1-p.z*.5)*.0036),c=texture2D(grain,vec2(az*40.,p.y*.011));
-        float raide=1.-N0.y,snow=smoothstep(.36,.66,N.y*.70+(cou-.5)*.80+(cf-.5)*.42+(b.a-.5)*.14+.165-raide*.14);
+        float raide=1.-N0.y,snow=smoothstep(.36,.66,N.y*.70+(cou-.5)*.80+(cf-.5)*.42+(b.a-.5)*.14+.165+uMo.x-raide*.14);
         float str=texture2D(grain,vec2(p.y*.0085+a.a*.35,az*1.5)).a;
         vec3 rock=mix(vec3(.075,.080,.098),vec3(.30,.275,.262),clamp(str*.8+b.a*.5-.2,0.,1.))*(.72+.55*c.a);
-        vec3 alb=mix(rock,vec3(.91,.94,.98),snow);
+        rock=mix(rock,(dot(rock,vec3(.33))*1.5+.16*texture2D(grain,vec2(p.y*.006,.4)).a)*uRo.rgb,uRo.w*step(uRo.z,uRo.x));vec3 alb=mix(rock,vec3(.91,.94,.98),snow);
         // forêts accrochées au bas des versants
-        float fo=smoothstep(90.,-60.,p.y+(cou-.5)*420.+(a.a-.5)*260.)*smoothstep(.40,.62,texture2D(grain,p.xz*.0085).a+(texture2D(grain,p.xz*.021).a-.5)*.7+.10);alb=mix(alb,vec3(.045,.075,.080)+.10*texture2D(grain,p.xz*.05).a,fo*.88);
+        float fo=smoothstep(90.,-60.,p.y+(cou-.5)*420.+(a.a-.5)*260.)*smoothstep(.40,.62,texture2D(grain,p.xz*.0085).a+(texture2D(grain,p.xz*.021).a-.5)*.7+.10);fo=clamp(fo*uMo.y,0.,1.);if(uMo.y>2.)fo=max(fo,smoothstep(.30,.50,texture2D(grain,p.xz*.006).a+(b.a-.5)*.5)*smoothstep(260.,60.,p.y));alb=mix(alb,vec3(.045,.075,.080)+.10*texture2D(grain,p.xz*.05).a,fo*.88);
         float l=max(dot(N,sunDir),0.);l*=smoothstep(-.05,.25,dot(N0,sunDir)+.1);float oc=.62+.38*smoothstep(60.,190.,h0);
         vec3 col=alb*(sunC*l*1.16+mix(haze,zen,.62)*.40*oc);
         float dist=length(p.xz);
@@ -221,7 +226,7 @@ class Monde {
         float m=texture2D(grain,p.xz*.00022+t*.0004).a+texture2D(grain,p.xz*.0009-t*.0006).a*.4;
         float sea=1.-smoothstep(-520.,-120.,p.y-(m-.7)*330.);
         vec3 cl=mix(haze,vec3(1.),.4)*(.82+.25*m);
-        col=mix(col,mix(cl,haze,smoothstep(1800.,5200.,dist)),sea);
+        col=mix(col,mix(cl,haze,smoothstep(1800.,5200.,dist)),sea*uMo.z);col=mix(col,H,(1.-uMo.z)*smoothstep(1700.,1450.,dist));
         gl_FragColor=vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -233,7 +238,7 @@ class Monde {
   makeSnow() {
     const m = this.snowMat = new THREE.MeshStandardMaterial({ color: 0xf5f8fd, roughness: .82, metalness: 0 });
     m.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, { grain: this.U.grain, sunDir: this.U.sunDir, sunC: this.U.sunC, haze: this.U.haze, zen: this.U.zen, uFR: this.uFR });
+      Object.assign(sh.uniforms, { grain: this.U.grain, sunDir: this.U.sunDir, sunC: this.U.sunC, haze: this.U.haze, zen: this.U.zen, uFR: this.uFR, uRo: this.U.uRo });
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 piste;varying vec3 vP;varying vec3 vW;varying vec3 vN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=piste;vW=position;vN=normal;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -306,21 +311,21 @@ class Monde {
     g.computeBoundingSphere(); yield; c.mesh.visible = true;
     // Végétation et rochers, toujours identiques pour un même tronçon
     const R = rng(i * 31 + 977); c.trees = []; c.rocks = [];
-    for (let k = 0; k < 150; k++) {
-      const d = (i + R()) * L, side = R() < .55 ? -1 : 1, u = 5 + Math.pow(R(), 1.35) * 150, o = side * (pisteW(d) + u), x = pisteX(d) + o, clump = noise(x / 38, d / 38);
+    for (let k = 0; k < LI.arbres.pas; k++) {
+      const d = (i + R()) * L, side = R() < .55 ? -1 : 1, u = LI.arbres.bord + Math.pow(R(), 1.35) * 150, o = side * (pisteW(d) + u), x = pisteX(d) + o, clump = noise(x / 38, d / 38);
       const keep = R(), s = .62 + R() * .75, a = R() * 6.28, tint = .8 + R() * .35;
-      if (clump < -.12 + (u < 16 ? .28 : 0) || keep > .85) continue;
+      if (clump < LI.arbres.seuil + (u < 16 && !LI.arbres.sapin ? .28 : 0) || keep > LI.arbres.keep || LI.murs && u > 11) continue;
       if (Math.abs(x - liftX(d)) < 6.5 || lacR(x, d) < 1.22) continue;   // couloir du télésiège
       if (d < 40 && u < 25 || CX && u < 9 || FR && (keep > .34 || base(x, -d) > profil(d) + 34)) continue; // en altitude, les arbres se font rares
       c.trees.push({ x, z: -d, y: base(x, -d) - .25, s, a, tint });
     }
     // sous-bois, lisière et forêt lointaine : décor pur, sans collision
-    const ess = (x, d, a) => { const h = hash(x * .37, d * .61), b = noise(x / 60 + 7, d / 60) * .5; return h + b < .44 ? 0 : h + b < .70 ? 1 : h + b < .88 ? 2 : 3; };
+    const ess = (x, d, a) => { if (LI.arbres.sapin) return hash(x * .37, d * .61) < .72 ? 0 : 1; const h = hash(x * .37, d * .61), b = noise(x / 60 + 7, d / 60) * .5; return h + b < .44 ? 0 : h + b < .70 ? 1 : h + b < .88 ? 2 : 3; };
     for (const t of c.trees) { t.v = ess(t.x, -t.z); t.pe = hash(t.x, 3) - .5; t.tint = .86 + (t.tint - .8) * .7; }
     c.decor = []; c.blocs = []; const S = rng(i * 53 + 401), libre = (x, d) => Math.abs(x - liftX(d)) > 6.5 && lacR(x, d) > 1.2;
-    for (let k = 0; k < 96; k++) {
+    for (let k = 0; k < (LI.arbres.pas ? 96 : 0); k++) {
       const petit = k < 26, d = (i + S()) * L, side = S() < .5 ? -1 : 1, u = petit ? 3.2 + S() * S() * 40 : 80 + S() * 230, x = pisteX(d) + side * (pisteW(d) + u), h = S(), a = S() * 6.28, z = S();
-      if (!libre(x, d) || d < 30 || noise(x / 38, d / 38) < (petit ? -.05 : -.22) || FR && (!petit || h > .3)) continue;
+      if (!libre(x, d) || d < 30 || LI.murs && !petit || noise(x / 38, d / 38) < (petit ? -.05 : -.22) || FR && (!petit || h > .3)) continue;
       c.decor.push({ x, z: -d, y: base(x, -d) - (petit ? .12 : .25), s: petit ? .10 + .22 * h * h : .6 + .7 * h, a, tint: .86 + .22 * z, v: petit ? (h < .3 ? 3 : 2) : ess(x, d), pe: h - .5 });
     }
     for (let k = 0; k < 9; k++) { // barres rocheuses et éboulis
@@ -332,10 +337,14 @@ class Monde {
       if (Math.abs(x - liftX(d)) < 6.5 || lacR(x, d) < 1.15) continue;
       c.rocks.push({ x, z: -d, y: base(x, -d) - s * .22, s, a });
     }
+    if (LI.mont === 2) for (let k = 0; k < 24; k++) { // chaos de séracs au bord de la piste
+      const d = (i + S()) * L, side = S() < .5 ? -1 : 1, u = 7 + S() * S() * 75, x = pisteX(d) + side * (pisteW(d) + u), s = 1.4 + S() * 4.2, a = S() * 6; if (d < 40 || noise(x / 30 + 11, d / 34) < 0 || lacR(x, d) < 1.25 || FR && u < 14) continue;
+      c.rocks.push({ x, z: -d, y: base(x, -d) - s * .15, s, a }); for (let j = 0; j < 3; j++) { const e = d + (S() - .5) * s * 3, y = x + (S() - .5) * s * 3, q = s * (.2 + .3 * S()); if (Math.abs(y - pisteX(e)) > pisteW(e) + 4) c.blocs.push({ x: y, z: -e, y: base(y, -e) - q * .2, s: q, a: S() * 6 }); }
+    }
     if (FR) { // blocs sur les éperons (dangereux) et au pied des barres (décor)
       for (let k = 0; k < 46; k++) { const d = (i + S()) * L, o = (S() - .5) * 84, x = pisteX(d) + o, g = S(), a = S() * 6; if (d < 70 || lacR(x, d) < 1.4) continue; const h = faceH(x, d, o); normalAt(x, -d, t, base); if (h > 3 && t.y < .9 && Math.abs(o - ligne(d)) > 7) { const s = .45 + g * g * 1.7; c.rocks.push({ x, z: -d, y: base(x, -d) - s * .3, s, a }); } else if (g < .16) c.blocs.push({ x, z: -d, y: base(x, -d) - .12, s: .16 + g, a }); }
     }
-    for (let k = Math.max(0, Math.round((i * L - 455) / 610)), n = k + 1; k < n; k++) { const C = chalet(k); if (C.non || FR || Math.abs(C.d - i * L) > L * 1.6) continue; const loin = o => Math.hypot(o.x - C.x, o.z + C.d) > 9.5 && !(o.x < C.x && Math.abs(o.z + C.d) < 17); /* dégagé côté piste */ for (const n of ['trees', 'decor', 'rocks', 'blocs']) c[n] = c[n].filter(loin); if (C.d >= i * L && C.d < (i + 1) * L) c.rocks.push({ x: C.x, z: -C.d, y: base(C.x, -C.d), s: 4.6, a: 0, cache: true }); }
+    for (let k = Math.max(0, Math.round((i * L - 455) / 610)), n = k + 1; k < n; k++) { const C = chalet(k); if (C.non || FR || !LI.chalet || Math.abs(C.d - i * L) > L * 1.6) continue; const loin = o => Math.hypot(o.x - C.x, o.z + C.d) > 9.5 && !(o.x < C.x && Math.abs(o.z + C.d) < 17); /* dégagé côté piste */ for (const n of ['trees', 'decor', 'rocks', 'blocs']) c[n] = c[n].filter(loin); if (C.d >= i * L && C.d < (i + 1) * L) c.rocks.push({ x: C.x, z: -C.d, y: base(C.x, -C.d), s: 4.6, a: 0, cache: true }); }
     return c;
   }
 

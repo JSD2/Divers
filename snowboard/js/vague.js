@@ -24,8 +24,8 @@ function tranche(u, h, X, Y, F, o) { // une coupe de la vague ; h = 0 mur, 1 cre
   }
 }
 
-const CIELG = `vec3 cielD(vec3 d){float h=max(d.y,0.),s=max(dot(d,sunDir),0.);vec3 c=mix(haze,zen,1.-exp(-h*3.4));c+=sunC*(pow(s,6.)*.10+pow(s,60.)*.28+pow(s,700.)*2.5)*(1.-cloud*.6);
-  float a=atan(d.x,-d.z),cr=(.05+.035*sin(a*5.+1.)+.018*sin(a*13.)+.008*sin(a*37.))*smoothstep(.35,-.25,a)*smoothstep(-3.,-2.4,a);c=mix(c,mix(haze*.55,vec3(.03,.07,.04),.55),smoothstep(cr+.008,cr-.008,d.y)*step(.001,cr)*.85);return c;}\n`;
+const CIELG = `uniform vec4 uSil;vec3 cielD(vec3 d){float h=max(d.y,0.),s=max(dot(d,sunDir),0.);vec3 c=mix(haze,zen,1.-exp(-h*3.4));c+=sunC*(pow(s,6.)*.10+pow(s,60.)*.28+pow(s,700.)*2.5)*(1.-cloud*.6);
+  float a=atan(d.x,-d.z),cr=(.05+.035*sin(a*5.+1.)+.018*sin(a*13.)+.008*sin(a*37.))*smoothstep(.35,-.25,a)*smoothstep(-3.,-2.4,a)*uSil.w;c=mix(c,mix(haze*.55,uSil.rgb,.55),smoothstep(cr+.008,cr-.008,d.y)*step(.001,cr)*.85);return c;}\n`;
 const AMBIANCES_MER = {
   beau: { sun: [-.42, .66, -.46], sunC: 0xfff0d8, sunI: 3.4, sky: 0x9ccbf2, gnd: 0x2f8f9a, hemi: 1.25, haze: 0xbfdcec, zen: 0x1558b4, fog: .00022, cloud: .35, exp: 1.06, eau: [.004, .085, .125], tur: [.02, .46, .44] },
   couchant: { sun: [.50, .17, -.85], sunC: 0xffa257, sunI: 3.6, sky: 0x9aa0d0, gnd: 0x4a5f78, hemi: .85, haze: 0xf0b890, zen: 0x344a90, fog: .00030, cloud: .62, exp: 1.0, eau: [.012, .075, .125], tur: [.07, .37, .44] },
@@ -35,11 +35,11 @@ const AMBIANCES_MER = {
 class Vague {
   constructor(scene, r) {
     this.scene = scene; this.r = r; this.H = 3; this.m = 1; this.zc = 0; this.t = 0; scene.fog = new THREE.FogExp2(0xffffff, .0003);
-    this.U = { sunDir: { value: new V3(0, 1, 0) }, sunC: { value: new THREE.Color() }, haze: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, cloud: { value: .3 }, t: { value: 0 }, grain: { value: GRAIN.value } };
+    this.U = { sunDir: { value: new V3(0, 1, 0) }, sunC: { value: new THREE.Color() }, haze: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, cloud: { value: .3 }, aurore: { value: 0 }, uSil: { value: new THREE.Vector4(.03, .07, .04, 1) }, uFond: { value: new V3(1, 1, 1) }, t: { value: 0 }, grain: { value: GRAIN.value } };
     Monde.prototype.makeSky.call(this);
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.set(1024, 1024); Object.assign(s.camera, { left: -2.4, right: 2.4, top: 2.4, bottom: -2.4, near: 1, far: 60 }); s.bias = -.0006; s.normalBias = .012; scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x446677, 1); scene.add(this.hemi);
-    this.table(); this.makeEau(); this.makeIle(); this.makePlage();
+    this.table(); this.makeEau(); this.makeIle(); this.makePlage(); this.rives = [[this.ile, this.plage]];
   }
   table() {
     const u = []; for (let k = 28; k > 0; k--) u.push(-9 - .22 * k - .0105 * Math.exp(k * .41)); for (let x = -9; x < 11; x += .17) u.push(x); for (let k = 1; k <= 22; k++) u.push(11 + .3 * k + .02 * Math.exp(k * .48));
@@ -87,7 +87,7 @@ class Vague {
         float lo=smoothstep(1.6,4.,abs(p.x/H+.4));w.y+=lo*(.20*sin(w.z*.21+s*.33)+.13*sin(w.z*.47-s*.29+t)+.08*sin(w.z*.9+s*.7+t*1.3));
         float ec=smoothstep(.62,.95,f)*smoothstep(-5.,-1.2,-abs(p.x/H+.4));if(ec>0.){float r=s*.35-t*2.2;float a=textureLod(grain,vec2(r,w.z)*.052,0.).a+.6*textureLod(grain,vec2(r*1.1-t*.6,w.z)*.13,0.).a+.35*textureLod(grain,vec2(r,w.z+t*.4)*.31,0.).a;w+=n*ec*H*.17*(a-.72);}
         vE=ec;vW=w;vN=n;vQ=vec4(s,w.z,f,p.y/H);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-      fragmentShader: `varying vec3 vW,vN;varying vec4 vQ;varying float vE;uniform vec3 sunDir,sunC,haze,zen,eau,tur,o0,o1,b0,b1,amb;uniform float cloud,t,H,den,ombre,m,zc;uniform vec4 sil[24];uniform sampler2D grain,lace;
+      fragmentShader: `varying vec3 vW,vN;varying vec4 vQ;varying float vE;uniform vec3 sunDir,sunC,haze,zen,eau,tur,o0,o1,b0,b1,amb,uFond;uniform float cloud,t,H,den,ombre,m,zc;uniform vec4 sil[24];uniform sampler2D grain,lace;
       ${CIELG}
       vec2 pente(vec2 p,float e){return texture2D(grain,p*e).rg-.5;}
       float capsule(vec3 p,vec3 a,vec3 b,float r){vec3 d=sunDir,u=b-a,w=p-a;float B=dot(d,u),C=dot(u,u),D=dot(d,w),E=dot(u,w),q=C-B*B,k=clamp((E-B*D)/max(q,.0001),0.,1.);float s=max(0.,dot(a+u*k-p,d));return smoothstep(r*.55-.02,r*1.25+s*.06,length(p+d*s-a-u*k));}
@@ -107,7 +107,7 @@ class Vague {
         float u0=(vW.z-zc)/H,ds=smoothstep(.15,.9,m)*smoothstep(-.8,1.8,u0)*step(u0,40.)*(1.-smoothstep(-.35,-1.05,vW.x/H-.0))*step(-1.6,vW.x/H)*step(vW.x/H,.35); // intérieur du tube
         vec3 fondC=mix(eau,tur,.18+.62*mi+.12*gr);fondC*=(amb*.55+sunC*(.35+.5*so));fondC+=tur*sunC*(tr*mi*2.1+.16*mi*max(dot(vN,sunDir)*.5+.5,0.));
         // récif vu à travers l'eau peu profonde, devant la vague
-        float fl=smoothstep(.30,.0,ha)*pow(nv,1.5)*mo,rf=texture2D(grain,q*.011+r*.02).a*.6+texture2D(grain,q*.043+r*.05).a*.4;vec3 rec=mix(vec3(.05,.13,.12),vec3(.20,.44,.36),smoothstep(.42,.62,rf))*(amb*.5+sunC*(.2+.6*so));fondC=mix(fondC,rec,fl*.55);
+        float fl=smoothstep(.30,.0,ha)*pow(nv,1.5)*mo,rf=texture2D(grain,q*.011+r*.02).a*.6+texture2D(grain,q*.043+r*.05).a*.4;vec3 rec=mix(vec3(.05,.13,.12),vec3(.20,.44,.36),smoothstep(.42,.62,rf))*uFond*(amb*.5+sunC*(.2+.6*so));fondC=mix(fondC,rec,fl*.55);
         float om=min(capsule(vW,o0,o1,.24),capsule(vW,b0,b1,.22));om=mix(1.,om,ombre);
         vec3 c=mix(fondC*mix(.62,1.,om),ci,clamp(F,0.,1.));
         vec3 h=normalize(V+sunDir);float sp=pow(max(dot(Nw,h),0.),mix(140.,900.,pr))*mix(1.1,2.2,pr);c+=sunC*sp*om*(1.-ds*.8)*step(0.,dot(N,sunDir)+.35)*(1.-step(.95,cloud));
@@ -139,8 +139,12 @@ class Vague {
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); pg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); pg.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); pg.setIndex(I);
     const n = 170, m = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), n * 3), M = new THREE.Matrix4(), q = new THREE.Quaternion(), E = new THREE.Euler(); for (let i = 0; i < n; i++) { const z = (i + r()) / n * L, x = -392 - r() ** 1.6 * 55 + 10 * Math.sin(z / L * 6.2832 * 2), s = .8 + r() * .7; q.setFromEuler(E.set((r() - .5) * .2, r() * 6.3, 0)); for (let k = 0; k < 3; k++) { M.compose(new V3(x, 3.6, z - L * 1.5 + k * L), q, new V3(s, s, s)); m.setMatrixAt(i * 3 + k, M); } } m.frustumCulled = false; this.plage.add(m);
   }
+  lieu() { // change le décor autour de la vague
+    const k = SP.relief; if (!this.rives[k]) { const l = lointain(k), c = cote(k, this.LP); this.scene.add(l, c); this.rives[k] = [l, c]; }
+    this.rives.forEach((R, i) => R && R.forEach(o => o.visible = i === k)); [this.ile, this.plage] = this.rives[k]; this.U.uSil.value.set(...SP.sil); this.U.uFond.value.set(...SP.fond);
+  }
   ambiance(nom) {
-    const A = this.A = AMBIANCES_MER[nom], U = this.U; U.sunDir.value.set(...A.sun).normalize(); U.sunC.value.set(A.sunC).multiplyScalar(nom === 'neige' ? .45 : 1); U.haze.value.set(A.haze); U.zen.value.set(A.zen); U.cloud.value = A.cloud; this.uE.eau.value.setRGB(...A.eau); this.uE.tur.value.setRGB(...A.tur); this.uE.den.value = A.fog * 1.6; this.uE.amb.value.set(A.sky).multiplyScalar({ neige: .75, beau: .62, couchant: 1.05 }[nom]); this.uE.ombre.value = nom === 'neige' ? .3 : 1;
+    const A = this.A = { ...AMBIANCES_MER[nom], ...(SP.amb && SP.amb[nom]) }, U = this.U; U.sunDir.value.set(...A.sun).normalize(); U.sunC.value.set(A.sunC).multiplyScalar(nom === 'neige' ? .45 : 1); U.haze.value.set(A.haze); U.zen.value.set(A.zen); U.cloud.value = A.cloud; this.uE.eau.value.setRGB(...A.eau); this.uE.tur.value.setRGB(...A.tur); this.uE.den.value = A.fog * 1.6; this.uE.amb.value.set(A.sky).multiplyScalar({ neige: .75, beau: .62, couchant: 1.05 }[nom]); this.uE.ombre.value = nom === 'neige' ? .3 : 1;
     this.sun.color.set(A.sunC); this.sun.intensity = A.sunI; this.hemi.color.set(A.sky); this.hemi.groundColor.set(A.gnd); this.hemi.intensity = A.hemi; this.scene.fog.color.set(A.haze); this.scene.fog.density = A.fog; this.exp = A.exp;
     const pm = new THREE.PMREMGenerator(this.r), sc = new THREE.Scene(), sky = this.sky.clone(); sky.scale.setScalar(.01); sky.position.set(0, 0, 0); sc.add(sky); const f = new THREE.Mesh(new THREE.CircleGeometry(40, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(...A.tur).multiplyScalar(.7) })); f.rotation.x = -Math.PI / 2; f.position.y = -3; sc.add(f); this.env?.dispose(); this.env = pm.fromScene(sc, .02, .1, 200); pm.dispose();
   }

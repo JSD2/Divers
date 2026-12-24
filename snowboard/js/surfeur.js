@@ -113,13 +113,13 @@ function derive(h, l) { const f = new THREE.Shape(); f.moveTo(0, 0); f.bezierCur
 const TENUE_SURF = { jacket: [.62, .035, .030], jacket2: [.86, .85, .81], pants: [.016, .028, .044], cas: 0, ver: 0, buff: [0, 0, 0], peau: [.62, .355, .235], cheveu: [.12, .065, .028], barbe: .28, long: 1, gant: [0, 0, 0], botte: [0, 0, 0] };
 /* Équipe un Rider pour la vague ; appelé par son constructeur */
 function equipeSurf(R, I, add, mat, inv) {
-  const t = TENUE_SURF, M = matieres(t); Object.assign(M, { sourcil: [t.cheveu.map((v, i) => lerp(v * .5, t.peau[i], .10)), .7], oeil: [[.80, .79, .76], .12], iris: [[.022, .035, .040], .08], cil: [t.peau.map(v => v * .62), .5], cheveu: [t.cheveu.map(v => v * .40), .75], peau: [t.peau, .46], barbe: [M.barbe[0], .5] });
+  R.combi = { value: 0 }; const t = TENUE_SURF, M = matieres(t); Object.assign(M, { sourcil: [t.cheveu.map((v, i) => lerp(v * .5, t.peau[i], .10)), .7], oeil: [[.80, .79, .76], .12], iris: [[.022, .035, .040], .08], cil: [t.peau.map(v => v * .62), .5], cheveu: [t.cheveu.map(v => v * .40), .75], peau: [t.peau, .46], barbe: [M.barbe[0], .5] });
   const dossard = canvasTex(1024, 512, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = '#fff'; c.textAlign = 'center'; const F = '"Barlow Condensed",sans-serif'; c.font = '700 62px ' + F; c.fillText('GRAND LARGE', 256, 92); c.font = '700 330px ' + F; c.fillText('7', 256, 380); c.font = '700 74px ' + F; c.fillText('GRAND LARGE', 768, 190); c.font = '700 120px ' + F; c.fillText('7', 660, 330); });
   const peau = new THREE.MeshStandardMaterial({ roughness: .5, envMapIntensity: .75, side: THREE.DoubleSide }); R.mats.push(peau); peau.shadowSide = THREE.BackSide;
   peau.onBeforeCompile = sh => {
-    const cu = v => ({ value: new THREE.Color(...v) }); Object.assign(sh.uniforms, { grain: GRAIN, dos: { value: dossard }, cJ: cu(t.jacket), cK: cu(t.jacket2), cP: cu(t.pants), cS: cu(t.peau), uPli: R.pli, uHan: R.hanche });
+    const cu = v => ({ value: new THREE.Color(...v) }); Object.assign(sh.uniforms, { grain: GRAIN, dos: { value: dossard }, uCombi: R.combi, cJ: cu(t.jacket), cK: cu(t.jacket2), cP: cu(t.pants), cS: cu(t.peau), uPli: R.pli, uHan: R.hanche });
     sh.vertexShader = 'attribute vec2 info;varying vec2 vI;varying vec3 vB;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvB=position;vI=info;');
-    sh.fragmentShader = 'varying vec2 vI;varying vec3 vB;uniform sampler2D grain,dos;uniform vec3 cJ,cK,cP,cS;float PEAU=0.;uniform vec4 uPli;uniform float uHan;float gR=.4,gH=0.;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
+    sh.fragmentShader = 'varying vec2 vI;varying vec3 vB;uniform sampler2D grain,dos;uniform vec3 cJ,cK,cP,cS;float PEAU=0.;uniform vec4 uPli;uniform float uHan,uCombi;float gR=.4,gH=0.;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
       float az=abs(vB.z),dv=length(vViewPosition),s=dot(vec2(vB.y-1.385,az-.18),vec2(-.70,.71)),br=smoothstep(.17,.20,az)*step(1.,vB.y);vec2 fa=vec2(vB.x+vB.z,vB.y);float g1=texture2D(grain,fa*1.3).a,g2=texture2D(grain,fa*7.).a;
       #define TR(d,l) (1.-smoothstep(l-.0012,l+.0012,abs(d)))
       // peau, un peu plus rouge aux articulations, veinée de bruit
@@ -132,7 +132,8 @@ function equipeSurf(R, I, add, mat, inv) {
       // short uni, une bande claire sur le côté
       float sh=step(vB.y,.889)*step(.548,vB.y);vec3 q=cP*(.8+.5*g1);q=mix(q,cK*.75,TR(vB.x+.004,.011)*step(.13,az));q=mix(q,cJ,TR(vB.x+.004,.004)*step(.13,az));q*=1.-.45*(TR(vB.y-.563,.0014)+TR(vB.x-.024,.0012)*step(.13,az));
       float pl=1.-abs(2.*texture2D(grain,vec2(vB.z*1.6+vB.x*1.4,vB.y*.7)).a-1.);gH+=sh*.005*pl*pl;
-      vec3 te=mix(p,l,ly);gR=mix(gR,mix(.72,.46,mo),ly);te=mix(te,q,sh);gR=mix(gR,.62,sh);PEAU=(1.-ly)*(1.-sh);te=mix(te,vec3(.02),TR(vB.y-.165,.022)*step(0.,vB.z)*step(vB.y,.3)); // attache du leash
+      float co=uCombi*(1.-col);p=mix(p,vec3(.016,.017,.020)*(1.-.5*TR(vB.x-.004,.0012)-.4*TR(vB.y-.47,.0014)),co);gR=mix(gR,.62,co); // combinaison en néoprène pour l'eau froide
+      vec3 te=mix(p,l,ly);gR=mix(gR,mix(.72,.46,mo),ly);te=mix(te,q,sh);gR=mix(gR,.62,sh);PEAU=(1.-ly)*(1.-sh)*(1.-co);te=mix(te,vec3(.02),TR(vB.y-.165,.022)*step(0.,vB.z)*step(vB.y,.3)); // attache du leash
       diffuseColor.rgb=te*vI.y;`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(gR*(.75+.5*g2),.12,1.);').replace('#include <lights_fragment_end>', SOUSPEAU)
       .replace('#include <normal_fragment_maps>', `vec3 sX=dFdx(-vViewPosition),sY=dFdy(-vViewPosition),r1=cross(sY,normal),r2=cross(normal,sX);float dt=dot(sX,r1)*faceDirection;vec2 dH=clamp(vec2(dFdx(gH),dFdy(gH)),-.004,.004);normal=normalize(abs(dt)*normal-sign(dt)*(dH.x*r1+dH.y*r2));`);
   };
