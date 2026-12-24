@@ -13,6 +13,8 @@ En « Assisté », les cibles visibles sont signalées par un repère. En « Ré
 La balle est simulée pas à pas : gravité, traînée, vent variable, temps de vol, réglage à 100 m, tourelles en mrad.
 La table balistique (touche T) est calculée avec le même modèle. Dérive gyroscopique, altitude et force de Coriolis ne sont pas simulées.
 
+Un seul fichier à emporter : `python3 outils/compiler.py affut.html` réunit code, images et polices ([Saira](https://fonts.google.com/specimen/Saira), OFL) en une page de 16 Mo, jouable sans connexion.
+
 | Fichier | Rôle |
 | --- | --- |
 | `world.js` | relief, végétation, ciel, eau, camps |
