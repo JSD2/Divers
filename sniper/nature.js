@@ -3,6 +3,8 @@
 
 // brume : moins dense en altitude, jamais totalement opaque
 THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb = mix', 'fogFactor *= .93;\n gl_FragColor.rgb = mix');
+// les ombres s'estompent au bord de la zone calculée au lieu de s'y couper net
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('return shadow;', 'vec2 eb = abs(shadowCoord.xy - .5); return mix(shadow, 1., smoothstep(.36, .49, max(eb.x, eb.y)));');
 
 // ---------- Décodage ----------
 const bytes = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
@@ -84,12 +86,18 @@ class Flora {
     m.customProgramCacheKey = () => 'imp' + n + W; const me = this.imp = new THREE.Mesh(g, m); me.frustumCulled = false; me.receiveShadow = true; this.world.group.add(me); this.disp.push(m, g);
   }
   plant(k, x, y, z, h, ry, col) { const d = this.kinds[k]; this.list.push({ d, x, y, z, h, ry, c: new THREE.Color(col), m: new THREE.Matrix4().compose(V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), V3(h, h, h)), l: 2 }); }
-  update(cam, dir, half, zoom, focus) {
-    for (const k in this.kinds) for (const l of this.kinds[k].lod) l.n = 0; let n = 0; const P = this.aP.array, Q = this.aQ.array, C = this.aC.array, cone = Math.cos(Math.min(1.5, half * 1.25 + .06)), A = (LITE ? 20 : 38) * scaleQ, B = (LITE ? 60 : 125) * scaleQ;
+  // Niveau de détail de chaque arbre : fonction de la distance et du grossissement seulement, jamais de la direction regardée.
+  // Les places de modèles détaillés sont réparties par secteur angulaire, au plus proche d'abord.
+  rank(cam, half, zoom, A, B) {
+    const L = this.rk ??= { x: 1e9, z: 0, zoom: 0, A: 0 }; if (Math.hypot(cam.x - L.x, cam.z - L.z) < 1.5 && Math.abs(zoom / L.zoom - 1) < .04 && A === L.A) return; Object.assign(L, { x: cam.x, z: cam.z, zoom, A });
+    const nb = Math.max(1, Math.floor(TAU / Math.min(TAU, 2.6 * half))), sh = Math.min(nb, 2), S = {}; for (const t of this.list) t.dd = Math.hypot(t.x - cam.x, t.y + t.h * .5 - cam.y, t.z - cam.z); const o = this.near ??= this.list.slice(); o.sort((a, b) => a.dd - b.dd);
+    for (const t of o) { const e = t.dd / zoom, b = Math.min(nb - 1, Math.floor((Math.atan2(t.x - cam.x, t.z - cam.z) + Math.PI) / TAU * nb)), c = (S[t.d.i] ??= [new Uint16Array(nb), new Uint16Array(nb)]); let l = e < A * (t.l === 0 ? 1.12 : 1) ? 0 : e < B * (t.l <= 1 ? 1.12 : 1) ? 1 : 2; if (l === 0 && c[0][b] >= t.d.lod[0].cap / sh) l = 1; if (l === 1 && c[1][b] >= t.d.lod[1].cap * .8 / sh) l = 2; if (l < 2) c[l][b]++; t.l = l; }
+  }
+  update(cam, dir, half, zoom, focus, far) {
+    for (const k in this.kinds) for (const l of this.kinds[k].lod) l.n = 0; let n = 0; const P = this.aP.array, Q = this.aQ.array, C = this.aC.array, cone = Math.cos(Math.min(1.5, half * 1.25 + .06)), A = (LITE ? 20 : 38) * lodQ, B = (LITE ? 60 : 125) * lodQ; this.rank(cam, half, zoom, A, B);
     for (const t of this.list) {
-      const dx = t.x - cam.x, dz = t.z - cam.z, dy = t.y + t.h * .5 - cam.y, d = Math.hypot(dx, dy, dz), e = d / zoom, nearF = (t.x - focus.x) ** 2 + (t.z - focus.z) ** 2 < 8100; let see = d < 40; if (!see) { const c = (dx * dir.x + dy * dir.y + dz * dir.z) / d; see = Math.acos(clamp(c, -1, 1)) < Math.min(1.5, half * 1.25) + t.h * .7 / d; } if (!see && !nearF) continue;
-      // hystérésis : un arbre ne change de niveau qu'une fois nettement au-delà du seuil
-      let l = e < A * (t.l === 0 ? 1.12 : 1) ? 0 : e < B * (t.l <= 1 ? 1.12 : 1) ? 1 : 2; if (!see && l < 1) l = 1; if (l === 0 && t.d.lod[0].n >= t.d.lod[0].cap) l = 1; if (l === 1 && t.d.lod[1].n >= t.d.lod[1].cap) l = 2; t.l = l;
+      const dx = t.x - cam.x, dz = t.z - cam.z, dy = t.y + t.h * .5 - cam.y, d = Math.hypot(dx, dy, dz), an = Math.acos(clamp((dx * dir.x + dy * dir.y + dz * dir.z) / d, -1, 1)) - Math.min(1.5, half * 1.25), see = d < 40 || an < t.h * .7 / d, nearF = far ? an < 45 / d : (t.x - focus.x) ** 2 + (t.z - focus.z) ** 2 < 8100; if (!see && !nearF) continue;
+      let l = t.l; if (!see && l < 1) l = 1; if (l === 0 && t.d.lod[0].n >= t.d.lod[0].cap) l = 1; if (l === 1 && t.d.lod[1].n >= t.d.lod[1].cap) l = 2;
       if (l < 2) { const L = t.d.lod[l], i = L.n++; for (const m of L.ms) { t.m.toArray(m.instanceMatrix.array, i * 16); } if (L.ms[1]) t.c.toArray(L.ms[1].instanceColor.array, i * 3); }
       else if (n < this.cap && see) { P[n * 4] = t.x; P[n * 4 + 1] = t.y; P[n * 4 + 2] = t.z; P[n * 4 + 3] = t.h; Q[n * 3] = t.d.i; Q[n * 3 + 1] = t.ry; Q[n * 3 + 2] = t.d.w; t.c.toArray(C, n * 3); n++; }
     }
@@ -117,8 +125,19 @@ Object.assign(World.prototype, {
     for (let i = 0, k = 0; i < 6000 && k < 620; i++) { const x = (r() - .5) * MAP * .96, z = (r() - .5) * MAP * .96; if (Math.hypot(x - p.x, z - p.z) < 12 || c && Math.hypot(x - c.x, z - c.z) < c.r) continue; const near = this.cfg.camp && Math.abs(x - p.x) < 40; if (near && this.slope(x, z) < .3) continue; if (r() > .1 + this.slope(x, z) * 1.2) continue; k++; const s = .25 + r() ** 3 * 2.4; put(rs[k % 3], x, z, s, new THREE.Color(3.4, 3.2, 3.05).multiplyScalar(.8 + r() * .5), -s * .12, .5); }
     this._m = new THREE.Matrix4(); this._u = 0;
   },
-  updateNature(cam, dir, half, zoom, focus) {
-    this.flora.update(cam, dir, half, zoom, focus); const cs = Math.min(1.5, half * 1.25), M = this._m, s = V3(), p = V3();
+  // herbe à la lunette : toutes les parcelles du champ, jusqu'à une distance fixée par le grossissement
+  scopeGrass(cam, dir, half, zoom) {
+    { const G = this.sCard, R0 = 90;
+      // portée telle que le secteur entier tienne toujours dans la réserve de touffes
+      const T = G.S / 8, rad = T * .75, room = G.cap * .9 * G.S * G.S / G.n, R = Math.min(R0 * zoom, 750, (Math.sqrt(rad * rad * 4 + 4 * half * room) - 2 * rad) / (2 * half)), a = G.at.array, X = Math.floor(cam.x / T), Z = Math.floor(cam.z / T), k = Math.ceil(R / T), L = [], th = Math.atan2(dir.x, dir.z); G.uK.value.w = R;
+      for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) { const x = (X + i + .5) * T, z = (Z + j + .5) * T, dx = x - cam.x, dz = z - cam.z, d = Math.hypot(dx, dz); if (d > R + rad) continue; if (d > rad * 1.5) { if (Math.abs(ang(Math.atan2(dx, dz) - th)) > half + rad / d) continue; const y = this.height(x, z) + .5 - cam.y; if (Math.abs(Math.atan2(y, d) - Math.asin(dir.y)) > half + (rad * .7 + 1) / d) continue; } L.push([d, X + i, Z + j]); }
+      L.sort((p, q) => p[0] - q[0]); let n = 0; for (const [, i, j] of L) { const l = G.tiles[(i & 7) * 8 + (j & 7)], ox = (i >> 3) * G.S, oz = (j >> 3) * G.S; if (n + l.length / 4 > G.cap) break; for (let q = 0; q < l.length; q += 4) { const m = n++ * 4; a[m] = l[q] + ox; a[m + 1] = l[q + 1] + oz; a[m + 2] = l[q + 2]; a[m + 3] = l[q + 3]; } }
+      G.me.geometry.instanceCount = n; G.at.clearUpdateRanges?.(); G.at.needsUpdate = true;
+    }
+  },
+  updateNature(cam, dir, half, zoom, focus, far) {
+    if (far) this.scopeGrass(cam, dir, half, zoom);
+    this.flora.update(cam, dir, half, zoom, focus, far); const cs = Math.min(1.5, half * 1.25), M = this._m, s = V3(), p = V3();
     for (const o of this.props) { let n = 0; for (const t of o.list) { const dx = t.x - cam.x, dy = t.y - cam.y, dz = t.z - cam.z, d = Math.hypot(dx, dy, dz), e = d / zoom / (.4 + t.s * .6); if (e > o.range || n >= o.cap) continue; if (d > 25 && Math.acos(clamp((dx * dir.x + dy * dir.y + dz * dir.z) / d, -1, 1)) > cs + 3 / d) continue; s.setScalar(t.s * smooth(1, .8, e / o.range)); M.compose(p.set(t.x, t.y, t.z), t.q, s); M.toArray(o.m.instanceMatrix.array, n * 16); t.c.toArray(o.m.instanceColor.array, n * 3); n++; } o.m.count = n; o.m.visible = n > 0; o.m.instanceMatrix.needsUpdate = true; o.m.instanceColor.needsUpdate = true; }
   },
   // ombre calée sur la grille de texels, dans le repère de la lumière : elle ne « nage » plus
@@ -129,17 +148,18 @@ Object.assign(World.prototype, {
   },
   buildGrass(B) {
     const HGT = `vec2 HF(vec2 p){vec2 q=clamp((p+${HALF.toFixed(1)})/${CELL.toFixed(3)},0.,${(GN - .01).toFixed(2)});ivec2 i=ivec2(q);vec2 f=q-vec2(i);vec2 a=texelFetch(tH,i,0).rg,b=texelFetch(tH,i+ivec2(1,0),0).rg,c=texelFetch(tH,i+ivec2(0,1),0).rg,d=texelFetch(tH,i+ivec2(1,1),0).rg;return f.x+f.y<=1.?a+(b-a)*f.x+(c-a)*f.y:d+(c-d)*(1.-f.x)+(b-d)*(1.-f.y);}`;
-    const make = (S, n, blades) => {
+    const make = (S, n, blades, scope = 0) => {
       const s = new THREE.BufferGeometry(), P = [], X = [], I = [], r = rng(77);
       if (blades) for (let b = 0; b < 8; b++) { const a = r() * TAU, d = r() * .2, x = Math.cos(a * 3) * d, z = Math.sin(a * 3) * d, h = .55 + r() * .6, w = .0052 + r() * .004, ln = .1 + r() * .42, k = P.length / 3, ca = Math.cos(a), sa = Math.sin(a); for (let j = 0; j < 4; j++) { const t = j / 3, y = h * (t - ln * .25 * t * t), o = ln * h * t * t; for (const e of j < 3 ? [-1, 1] : [0]) { P.push(x + ca * o, y, z + sa * o); X.push(-sa * e * w * (1 - t * .55), ca * e * w * (1 - t * .55), t, r.v = b / 8); } } I.push(k, k + 1, k + 2, k + 2, k + 1, k + 3, k + 2, k + 3, k + 4, k + 4, k + 3, k + 5, k + 4, k + 5, k + 6); }
       else for (let c = 0; c < 3; c++) { const a = c / 3 * Math.PI, k = P.length / 3; for (const [u, v] of [[-.5, 0], [.5, 0], [-.5, 1], [.5, 1]]) { P.push(Math.cos(a) * u * 1.15, v * 1.05, Math.sin(a) * u * 1.15); X.push(u + .5, v, v, .5); } I.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); }
       const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((v, i) => i % 3 === 1 ? 1 : 0), 3)); g.setAttribute('aX', new THREE.Float32BufferAttribute(X, 4)); g.setIndex(I);
-      const o = new Float32Array(n * 4); for (let i = 0; i < n; i++) o.set([r() * S, r() * S, r() * TAU, r()], i * 4); g.setAttribute('aO', new THREE.InstancedBufferAttribute(o, 4)); g.instanceCount = n;
+      const o = new Float32Array(n * 4); for (let i = 0; i < n; i++) o.set([r() * S, r() * S, r() * TAU, r()], i * 4); let at = new THREE.InstancedBufferAttribute(o, 4), tiles; const cap = scope || n;
+      if (scope) { tiles = Array.from({ length: 64 }, () => []); for (let i = 0; i < n; i++) tiles[Math.min(7, o[i * 4] / S * 8 | 0) * 8 + Math.min(7, o[i * 4 + 1] / S * 8 | 0)].push(...o.subarray(i * 4, i * 4 + 4)); at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); at.setUsage(THREE.DynamicDrawUsage); } g.setAttribute('aO', at); g.instanceCount = scope ? 0 : n;
       const uC = { value: new THREE.Vector2() }, uK = { value: new THREE.Vector4(0, 0, .0011, 0) }, m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...(blades ? {} : { alphaTest: .35, alphaToCoverage: true }) });
       m.onBeforeCompile = q => {
         Object.assign(q.uniforms, { uC, uK, tH: { value: this.hTex }, tG: { value: TEX.touffe }, uT: U.t, uWind: U.wind, cA: { value: new THREE.Color(B.blade[0]) }, cB: { value: new THREE.Color(B.blade[1]) }, tN: { value: TEX.noise }, sunD: sunU.d, sunC: sunU.c });
         q.vertexShader = `attribute vec4 aO,aX;uniform vec2 uC,uWind;uniform vec4 uK;uniform float uT;uniform sampler2D tH,tN;uniform vec3 cA,cB;varying vec3 vG;varying vec2 vU;\n${HGT}\n` + q.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>', `
-          vec2 wp=mod(aO.xy-uC+${(S / 2).toFixed(1)},${S.toFixed(1)})-${(S / 2).toFixed(1)}+uC; vec2 hg=HF(wp); vec4 gn=textureLod(tN,wp/37.,0.),g2=textureLod(tN,wp/9.,0.); float dc=distance(wp,cameraPosition.xz), rel=length(wp-uC)/${S.toFixed(1)};
+          vec2 wp=${scope ? 'aO.xy' : `mod(aO.xy-uC+${(S / 2).toFixed(1)},${S.toFixed(1)})-${(S / 2).toFixed(1)}+uC`}; vec2 hg=HF(wp); vec4 gn=textureLod(tN,wp/37.,0.),g2=textureLod(tN,wp/9.,0.); float dc=distance(wp,cameraPosition.xz), rel=${scope ? '.36+.13*smoothstep(.6,1.,dc/uK.w)' : `length(wp-uC)/${S.toFixed(1)}`};
           float sc=(.4+aO.w*.6)*smoothstep(.1,.7,hg.g*(.35+gn.g*.7+g2.g*.4))*(1.-smoothstep(.36,.49,rel))*mix(1.,smoothstep(uK.x*.25,uK.x,dc),step(.01,uK.x))*(.75+.6*gn.b);
           float ca=cos(aO.z),sa=sin(aO.z); vec3 b=position;
           ${blades ? 'float mw=max(1.,uK.z*dc/max(.0045*sc,.0005)); mw=min(mw,4.); b.xz+=aX.xy*mw/max(sc,.2);' : `sc*=smoothstep(uK.y*.7,uK.y,dc+aO.w*uK.y*.2);`}
@@ -148,9 +168,9 @@ Object.assign(World.prototype, {
           float dry=clamp(gn.g*.9+(fract(aO.w*7.+aX.w*3.)-.5)*.55+(g2.r-.5)*.3,0.,1.); vG=mix(cA,cB,dry)*mix(.3,1.12,smoothstep(0.,.85,t))*(.8+.4*fract(aO.w*13.+aX.w)); vU=aX.xy;`);
         q.fragmentShader = (blades ? '' : '#undef OPAQUE\n') + 'varying vec3 vG;varying vec2 vU;uniform sampler2D tG;uniform vec3 sunD,sunC;\n' + q.fragmentShader.replace('#include <map_fragment>', blades ? 'diffuseColor.rgb=vG;' : 'vec4 tg=texture2D(tG,vU);{vec2 q=vU*512.; float ml=max(0.,.5*log2(max(dot(dFdx(q),dFdx(q)),dot(dFdy(q),dFdy(q))))); diffuseColor=vec4(vG*(.35+tg.r*1.3),tg.a*(1.+ml*.25));}').replace('#include <alphatest_fragment>', blades ? '' : A2C).replace('#include <normal_fragment_begin>', NOFLIP).replace('#include <emissivemap_fragment>', BACKLIGHT);
       };
-      m.customProgramCacheKey = () => 'g' + S + blades; const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.receiveShadow = true; this.group.add(me); return { me, uC, uK };
+      m.customProgramCacheKey = () => 'g' + S + blades + !!scope; const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.receiveShadow = true; this.group.add(me); return { me, uC, uK, S, n, at, tiles, cap };
     };
-    const q = LITE ? .35 : 1; this.gBlade = make(46, 13000 * q | 0, true); this.gCard = make(170, 17000 * q | 0, false);
+    const q = LITE ? .35 : 1; this.gBlade = make(46, 13000 * q | 0, true); this.gCard = make(170, 17000 * q | 0, false); this.sCard = make(170, 17000 * q | 0, false, 26000 * q | 0); this.sCard.me.visible = false;
   },
   groundMat(B) {
     const m = new THREE.MeshLambertMaterial(), C = s => ({ value: new THREE.Color(s) }), c = this.cfg.camp, T = k => ({ value: TEX[k] }), wood = B.fall ? 'litiere' : 'aiguilles', cliff = TEX.falaise ? 'falaise' : null, snowT = TEX.neige ? 'neige' : null;
