@@ -23,7 +23,7 @@ button[aria-pressed=true]{background:var(--encre);color:var(--fond)}.go{backgrou
 #fin dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0}#fin dl div{background:var(--fond2);padding:10px 12px;border-radius:4px}#fin dt{font-size:14px;color:var(--doux)}#fin dd{margin:0;font:700 28px/1.1 "Saira Condensed","Arial Narrow",sans-serif}#finListe{list-style:none;margin:0;padding:0;max-height:32vh;overflow:auto}#finListe li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #35493f}#finListe small{display:block;color:var(--doux);font-size:14px}#finListe b{font-size:22px}.mal{color:var(--mal)!important}
 #aide dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:15px}#aide dt{font-weight:600;color:#fff}#aide dd{margin:0;color:var(--doux)}
 #hud{position:fixed;inset:0;z-index:2;text-shadow:0 0 3px #000c,0 1px 8px #0009;display:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}[data-etat=jeu] #hud,[data-etat=pause] #hud{display:block}#hud>div,#hud>p,#hud>ul{position:absolute}
-#buts{list-style:none;margin:0;padding:0;left:18px;top:14px;font-weight:600;max-width:34vw}#buts .ok{opacity:.6;text-decoration:line-through}#points{left:18px;bottom:16px;display:none}
+#buts{list-style:none;margin:0;padding:0;left:18px;top:14px;font-weight:600;max-width:34vw}#buts .blesse{color:var(--mal)}#buts .ok{opacity:.6;text-decoration:line-through}#points{left:18px;bottom:16px;display:none}
 #coinVent{right:18px;top:12px;display:flex;gap:8px;align-items:center;font-weight:600}#fleche{width:26px;height:26px}#alerte{right:18px;top:44px;color:#ffc2a8;font-weight:600;text-align:right;max-width:34vw}
 #coinCorps{left:18px;bottom:16px;width:150px}.jauge{height:5px;background:#fff4;border-radius:3px;margin-top:6px;overflow:hidden}.jauge i{display:block;height:100%;background:#fff}.jauge.bas i{background:var(--vif)}#vie{background:#ff8d78!important}
 #coinArme{right:18px;bottom:12px;text-align:right}#coinArme b{font-size:42px;line-height:1}#coinArme span{font-size:15px}
@@ -76,7 +76,7 @@ button[aria-pressed=true]{background:var(--encre);color:var(--fond)}.go{backgrou
   <dt>E ou Espace</dt><dd>Télémètre. En mode assisté, visez ensuite avec le cercle orange</dd>
   <dt>Flèches</dt><dd>Tourelles : hausse et dérive par 0,1 mrad. G : remise à zéro</dd>
   <dt>T, R, P</dt><dd>Table balistique, recharger, pause</dd>
-  <dt>À la chasse</dt><dd>Gardez le vent de face : l’odeur trahit plus loin que le bruit. Visez juste derrière l’épaule</dd>
+  <dt>À la chasse</dt><dd>Gardez le vent de face : l’odeur trahit plus loin que le bruit. Visez juste derrière l’épaule. Un animal « blessé » (en rouge) ne compte pas encore : suivez-le ou tirez à nouveau. Il compte quand « mort » s’affiche, avec une croix verte</dd>
 </dl><button id="aideRetour" class="go">Retour</button></section>
 <section id="attente" class="panneau"><h2 id="attenteNom">Affût</h2><p class="doux">Le paysage se construit…</p></section>
 <script src="three.min.js"></script><script src="assets.js"></script><script src="assets2.js"></script><script src="assets3.js"></script><script src="assets4.js"></script><script src="world.js"></script><script src="creatures.js"></script><script src="audio.js"></script><script src="missions.js"></script><script src="nature.js"></script><script src="vivant.js"></script><script src="game.js"></script>

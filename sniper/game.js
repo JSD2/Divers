@@ -56,7 +56,7 @@ function updateBullets(dt) {
       b.prev.copy(b.p); let u = Math.min(left, .012), n = Math.ceil(u / .003); left -= u; for (let k = 0; k < n; k++) flight(b, u / n, G.wind);
       const h = trace(b.prev, b.p);
       if (h) { done = true; const at = b.prev.clone().lerp(b.p, h.t), dist = b.start.distanceTo(at), sp = b.v.length(), info = { at, dist, t: b.t, v: sp, e: .5 * weapon.m / 1000 * sp * sp }; b.p.copy(at); S.lastInfo = info;
-        if (h.actor) { S.hits++; Snd.impact(h.actor instanceof Animal || h.actor instanceof Human ? 'chair' : h.zone, dist); h.actor.hit(h.zone, info); if (h.actor.alive && h.actor instanceof Animal) toast(`Touché : ${h.actor.S.nom.toLowerCase()} blessé, suivez-le`, 4); }
+        if (h.actor) { S.hits++; Snd.impact(h.actor instanceof Animal || h.actor instanceof Human ? 'chair' : h.zone, dist); h.actor.hit(h.zone, info); if (h.actor.alive && h.actor instanceof Animal) { toast(`${h.actor.S.nom} blessé, pas encore compté : tirez à nouveau`, 5, true); objectives(); } }
         else { Snd.impact(h.kind, dist); const c = { terre: world.B.snow === 1 ? '#eef2f6' : world.B.dirt, eau: '#dfe9ee', tronc: '#8a6a48', bois: '#a78a62', beton: '#c8c4ba', metal: '#ffcf8a', toile: '#8d8a68' }[h.kind]; G.puff(at, c, h.kind === 'terre' || h.kind === 'eau' ? .55 : .3, 7); splash(at, dist); }
         for (const o of G.humans) if (o.alive && o.pos.distanceTo(at) < 75) G.later(() => G.humans.includes(o) && o.alert(), 700 + Math.random() * 1500);
       } else if (b.t > 4 || Math.abs(b.p.x) > 1500 || Math.abs(b.p.z) > 1500) done = true;
@@ -77,7 +77,7 @@ const ZONES = { coeur: ['cœur-poumons', 100], epaule: ['épaule', 80], cou: ['c
 function record(txt, pts, info, bad) { S.score += pts; S.log.push({ txt, pts, bad, det: info ? `${fr(info.dist)} m · ${fr(info.t, 2)} s de vol · ${fr(info.e)} J` : '' }); toast(`${txt}${info ? ` à ${fr(info.dist)} m` : ''} · ${pts >= 0 ? '+' : ''}${pts}`, 4.5, bad); objectives(); }
 G.onAnimalDown = a => {
   const z = ZONES[a.zone] || ZONES.corps, left = mission.plan && mission.plan[a.kind] ? mission.plan[a.kind] - (S.bag[a.kind] || 0) : 0; S.bag[a.kind] = (S.bag[a.kind] || 0) + 1;
-  if (left > 0) record(`${a.label}, ${z[0]}`, z[1] + Math.round(a.info.dist / 5) + a.points * 5, a.info); else { S.faults++; record(`${a.label} hors plan de chasse`, -150, a.info, true); if (S.faults >= 2) return finish(false, 'Permis suspendu : deux animaux tirés hors plan de chasse.'); }
+  if (left > 0) record(`${a.label}, ${z[0]}`, z[1] + Math.round(a.info.dist / 5) + a.points * 5, a.info), toast(`Mort : ${a.label}, ${z[0]} · compté ${S.bag[a.kind]}/${mission.plan[a.kind]}`, 5); else { S.faults++; record(`${a.label} hors plan de chasse`, -150, a.info, true); if (S.faults >= 2) return finish(false, 'Permis suspendu : deux animaux tirés hors plan de chasse.'); }
   if (Object.keys(mission.plan).every(k => (S.bag[k] || 0) >= mission.plan[k])) finish(true, 'Plan de chasse réalisé.', 3.5);
 };
 G.onHumanDown = h => {
@@ -100,9 +100,11 @@ function showEnd() {
   $('finTitre').textContent = e.ok ? (mode === 'chasse' ? 'Belle sortie' : 'Mission réussie') : e.quit ? 'Fin de sortie' : 'Échec'; $('finTexte').textContent = e.why; $('finScore').textContent = fr(S.score); $('finPrec').textContent = S.shots ? fr(S.hits / S.shots * 100) + ' %' : '–'; $('finTirs').textContent = S.shots; $('finRecord').textContent = fr(Math.max(best, e.ok ? S.score : 0));
   $('finListe').replaceChildren(...S.log.map(l => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'), s = document.createElement('small'); a.textContent = l.txt; b.textContent = (l.pts > 0 ? '+' : '') + l.pts; s.textContent = l.det; if (l.bad) li.className = 'mal'; a.append(s); li.append(a, b); return li; })); show('fin');
 }
+// Animaux touchés mais encore vivants : ils ne comptent qu'une fois morts.
+const hurt = () => G.animals.filter(a => a.alive && a.zone); let hurtT = 0, hurtN = 0;
 function objectives() {
   let r; if (mission.plan) r = Object.entries(mission.plan).map(([k, n]) => [`${SPECIES[k].nom} ${Math.min(S.bag[k] || 0, n)}/${n}`, (S.bag[k] || 0) >= n]); else if (mission.plaques) r = [[`Plaques touchées ${G.plates.filter(p => p.done).length}/${G.plates.length}`, false]]; else if (mission.but === 'tous') r = [[`${mission.objectif} (${G.humans.filter(h => !h.alive).length}/${G.humans.length})`, false]]; else if (mission.but === 'relais') r = [[`${mission.objectif} (${G.relays.filter(h => !h.alive).length}/3)`, false]]; else r = [[mission.objectif, false]];
-  $('buts').replaceChildren(...r.map(([t, d]) => { const li = document.createElement('li'); li.textContent = t; if (d) li.className = 'ok'; return li; })); $('points').textContent = fr(S.score) + ' pts';
+  $('buts').replaceChildren(...r.map(([t, d]) => { const li = document.createElement('li'); li.textContent = t; if (d) li.className = 'ok'; return li; }), ...hurt().map(a => { const li = document.createElement('li'); li.className = 'blesse'; li.textContent = `${a.S.nom} blessé` + (diff === 'assiste' ? ` à ${fr(Math.round(a.pos.distanceTo(player.pos) / 5) * 5)} m` : ' : suivez le sang'); return li; })); $('points').textContent = fr(S.score) + ' pts';
 }
 let toastT = 0; function toast(t, s = 3, bad) { const e = $('message'); e.textContent = t; e.className = bad ? 'mal on' : 'on'; toastT = s; }
 
@@ -233,26 +235,32 @@ function updateCamera(dt) {
 // Assisté : cibles visibles signalées, et direction de la plus proche si aucune n'est en vue. Réaliste : aux jumelles seulement ; un tireur se trahit toujours par son coup de feu.
 const _p = V3(), tri = (x, y, a, s) => { hx.save(); hx.translate(x, y); hx.rotate(a); hx.beginPath(); hx.moveTo(0, s); hx.lineTo(-s * .85, -s * .6); hx.lineTo(s * .85, -s * .6); hx.closePath(); hx.fill(); hx.restore(); };
 function wanted() {
-  if (mission.plan) { const l = G.animals.filter(a => a.alive && (mission.plan[a.kind] || 0) > (S.bag[a.kind] || 0)); return l; }
+  if (mission.plan) { const l = G.animals.filter(a => a.alive && (a.zone || (mission.plan[a.kind] || 0) > (S.bag[a.kind] || 0))); return l; }
   return [...G.humans.filter(h => h.alive && !h.R.civil && (mission.but === 'tous' || h.cible || h.shotT > 0)), ...G.relays.filter(o => o.alive)];
 }
 function drawMarks() {
   const eye = player.eye(), help = diff === 'assiste', L = wanted(), near = []; let any = false; const cx = W / 2, cy = H / 2, scoped = S.ads > .92, R = Math.min(W, H) * .475; camera.updateMatrixWorld();
-  L.sort((a, b) => (b.shotT > 0) - (a.shotT > 0) || a.pos.distanceTo(eye) - b.pos.distanceTo(eye)); const txt = [];
+  const wound = o => o instanceof Animal && !!o.zone; L.sort((a, b) => (b.shotT > 0) - (a.shotT > 0) || wound(b) - wound(a) || a.pos.distanceTo(eye) - b.pos.distanceTo(eye)); const txt = [];
   for (const o of L) {
     const top = o.center(); top.y += o instanceof Animal ? o.mid * .55 : .75; const d = top.distanceTo(eye); if (!(o.losT > G.time)) { o.losT = G.time + .35 + Math.random() * .2; o.los = world.clear(eye, top) || world.clear(eye, o.center()); }
     near.push([d, o]); const hot = o.shotT > 0; if (!(hot || (o.los && d < 900 && (help || S.bino)))) continue;
     _p.copy(top).project(camera); const x = (_p.x + 1) / 2 * W, y = (1 - _p.y) / 2 * H, on = _p.z < 1 && Math.abs(_p.x) < 1 && Math.abs(_p.y) < 1; if (!on) continue; if (scoped && Math.hypot(x - cx, y - cy) > R * .97) continue; any = true;
-    const col = hot ? '#ff4326' : '#ffb21f'; hx.shadowColor = 'rgba(0,0,0,.85)'; hx.shadowBlur = 5; hx.fillStyle = col; tri(x, y - 11, 0, hot ? 8 : 6); hx.font = '600 13px "Saira Condensed",sans-serif'; hx.textAlign = 'center'; hx.fillStyle = '#fff'; if ((!scoped || hot) && !txt.some(q => Math.abs(q[0] - x) < 92 && Math.abs(q[1] - y) < 17) && txt.push([x, y])) hx.fillText(`${o instanceof Animal ? o.S.nom : hot ? 'Tireur' : o.R ? o.R.nom.split(' ')[0] : o.label} ${fr(d)} m`, x, y - 24); hx.shadowBlur = 0;
+    const hit = wound(o), col = hot || hit ? '#ff4326' : '#ffb21f'; hx.shadowColor = 'rgba(0,0,0,.85)'; hx.shadowBlur = 5; hx.fillStyle = col; tri(x, y - 11, 0, hot ? 8 : 6); hx.font = '600 13px "Saira Condensed",sans-serif'; hx.textAlign = 'center'; hx.fillStyle = '#fff'; if ((!scoped || hot || hit) && !txt.some(q => Math.abs(q[0] - x) < 92 && Math.abs(q[1] - y) < 17) && txt.push([x, y])) hx.fillText(`${hit ? o.S.nom + ' blessé' : o instanceof Animal ? o.S.nom : hot ? 'Tireur' : o.R ? o.R.nom.split(' ')[0] : o.label} ${fr(d)} m`, x, y - 24); hx.shadowBlur = 0;
+  }
+  // Animaux morts : une croix claire et le mot, tant qu'ils sont en vue
+  if (help || S.bino) for (const o of G.animals) {
+    if (o.alive) continue; const top = o.pos.clone(); top.y += .9; const d = top.distanceTo(eye); if (d > 900) continue; if (!(o.losT > G.time)) { o.losT = G.time + .4; o.los = world.clear(eye, top); } if (!o.los) continue;
+    _p.copy(top).project(camera); const x = (_p.x + 1) / 2 * W, y = (1 - _p.y) / 2 * H; if (_p.z >= 1 || Math.abs(_p.x) > 1 || Math.abs(_p.y) > 1 || scoped && Math.hypot(x - cx, y - cy) > R * .97) continue;
+    hx.save(); hx.shadowColor = 'rgba(0,0,0,.85)'; hx.shadowBlur = 5; hx.strokeStyle = '#a9e3b4'; hx.lineWidth = 3; hx.lineCap = 'round'; hx.beginPath(); hx.moveTo(x - 5, y - 16); hx.lineTo(x + 5, y - 6); hx.moveTo(x + 5, y - 16); hx.lineTo(x - 5, y - 6); hx.stroke(); hx.font = '600 13px "Saira Condensed",sans-serif'; hx.textAlign = 'center'; hx.fillStyle = '#a9e3b4'; hx.fillText(`${o.S.nom} mort`, x, y + 12); hx.restore();
   }
   // Flèche de guidage : elle montre le geste à faire (tourner à gauche ou à droite, monter ou baisser la visée), par le plus court chemin.
-  near.sort((a, b) => a[0] - b[0]); const hot = near.filter(q => q[1].shotT > 0).slice(0, 2), list = hot.length ? hot : help && !any && near.length ? [near.find(q => q[1].los) || near[0]] : [], side = {};
+  near.sort((a, b) => wound(b[1]) - wound(a[1]) || a[0] - b[0]); const hot = near.filter(q => q[1].shotT > 0).slice(0, 2), list = hot.length ? hot : help && near.length && wound(near[0][1]) ? [near[0]] : help && !any && near.length ? [near.find(q => q[1].los) || near[0]] : [], side = {};
   for (const [d, o] of list) {
     const c = o.center().sub(eye), a = ang(Math.atan2(-c.x, -c.z) - player.yaw), up = Math.atan2(c.y, Math.hypot(c.x, c.z)) - player.pitch, hv = camera.fov * Math.PI / 360, hh = scoped ? hv : Math.atan(Math.tan(hv) * camera.aspect);
     if (scoped ? Math.hypot(a, up) < hv * .95 : Math.abs(a) < hh * .95 && Math.abs(up) < hv * .95) continue;
     let ux = -a, uy = -up; if (Math.abs(a) > hh * 1.6 || Math.abs(ux) > Math.abs(uy) * 2) { ux = a > 0 ? -1 : 1; uy = 0; } else if (Math.abs(uy) > Math.abs(ux) * 2) { ux = 0; uy = Math.sign(uy); } const l = Math.hypot(ux, uy); ux /= l; uy /= l;
-    const key = Math.round(ux) + ',' + Math.round(uy), n = side[key] = (side[key] ?? -1) + 1, rx = scoped ? R * .74 : coarse && W > H ? W * .16 : Math.min(W * .5 - 62, H * .75), ry = scoped ? R * .62 : H * .24, x = cx + ux * rx, y = cy + uy * ry + n * 78, red = o.shotT > 0, k = (performance.now() / 700) % 1, name = red ? 'Tir' : o instanceof Animal ? o.S.nom : o.R ? o.R.nom.split(' ')[0] : 'Boîtier', deg = Math.abs(a) * 180 / Math.PI;
-    hx.save(); hx.shadowColor = 'rgba(0,0,0,.9)'; hx.shadowBlur = 6; hx.strokeStyle = red ? '#ff4326' : '#ffb21f'; hx.lineWidth = 6; hx.lineCap = hx.lineJoin = 'round'; hx.translate(x, y); hx.rotate(Math.atan2(uy, ux)); for (const j of [0, 1]) { hx.globalAlpha = .55 + .45 * Math.max(0, 1 - Math.abs(k * 2 - j - .3) * 1.6); const p = j * 15 - 12; hx.beginPath(); hx.moveTo(p, -14); hx.lineTo(p + 13, 0); hx.lineTo(p, 14); hx.stroke(); } hx.restore();
+    const key = Math.round(ux) + ',' + Math.round(uy), n = side[key] = (side[key] ?? -1) + 1, rx = scoped ? R * .74 : coarse && W > H ? W * .16 : Math.min(W * .5 - 62, H * .75), ry = scoped ? R * .62 : H * .24, x = cx + ux * rx, y = cy + uy * ry + n * 78, red = o.shotT > 0, k = (performance.now() / 700) % 1, vif = red || wound(o), name = red ? 'Tir' : wound(o) ? o.S.nom + ' blessé' : o instanceof Animal ? o.S.nom : o.R ? o.R.nom.split(' ')[0] : 'Boîtier', deg = Math.abs(a) * 180 / Math.PI;
+    hx.save(); hx.shadowColor = 'rgba(0,0,0,.9)'; hx.shadowBlur = 6; hx.strokeStyle = vif ? '#ff4326' : '#ffb21f'; hx.lineWidth = 6; hx.lineCap = hx.lineJoin = 'round'; hx.translate(x, y); hx.rotate(Math.atan2(uy, ux)); for (const j of [0, 1]) { hx.globalAlpha = .55 + .45 * Math.max(0, 1 - Math.abs(k * 2 - j - .3) * 1.6); const p = j * 15 - 12; hx.beginPath(); hx.moveTo(p, -14); hx.lineTo(p + 13, 0); hx.lineTo(p, 14); hx.stroke(); } hx.restore();
     hx.shadowColor = 'rgba(0,0,0,.9)'; hx.shadowBlur = 6; hx.fillStyle = '#fff'; hx.textAlign = 'center'; hx.textBaseline = 'middle'; hx.font = '600 15px "Saira Condensed",sans-serif'; hx.fillText(`${name} ${fr(d)} m`, x, y + 32); hx.font = '500 13px "Saira Condensed",sans-serif'; hx.fillText(uy && !ux ? (uy < 0 ? 'plus haut' : 'plus bas') : deg > 140 ? 'derrière vous' : deg > 12 ? `${ux < 0 ? 'à gauche' : 'à droite'}, ${Math.round(deg / 5) * 5}°` : ux < 0 ? 'à gauche' : 'à droite', x, y + 49); hx.shadowBlur = 0;
   }
   hx.textAlign = 'left';
@@ -277,7 +285,7 @@ let hudT = 0; function updateText(dt) {
   const v = Math.hypot(G.wind.x, G.wind.z), rel = Math.atan2(G.wind.x * Math.cos(player.yaw) - G.wind.z * Math.sin(player.yaw), -(G.wind.x * -Math.sin(player.yaw) + G.wind.z * -Math.cos(player.yaw)) * -1); $('fleche').style.transform = `rotate(${rel}rad)`; $('vent').textContent = diff === 'assiste' ? fr(v, 1) + ' m/s' : v < 1.5 ? 'faible' : v < 4 ? 'modéré' : 'fort';
   $('balles').textContent = S.ammo; $('reserve').textContent = S.reserve; $('posture').textContent = STANCES[player.stance]; $('souffle').style.width = player.breath * 100 + '%'; $('souffle').parentNode.classList.toggle('bas', player.gasp > 0 || player.breath < .25); $('vie').parentNode.hidden = !G.humans.length; $('vie').style.width = Math.max(0, player.hp) + '%'; $('charge').textContent = S.reload > 0 ? 'Rechargement' : S.cycle > .1 && S.ammo ? 'Culasse' : '';
   let t = ''; if (S.rangeT > 0) { t = `${fr(S.range)} m`; if (S.rangeOn && S.ads < .9 && !S.bino) t = `${S.rangeOn.S ? S.rangeOn.S.nom : S.rangeOn.label} · ${t}`; if (diff === 'assiste') { const q = solve(S.range, crossWind(), S.rangePitch); t += ` · hausse ${fr(Math.max(0, q.up), 1)} · dérive ${fr(Math.abs(q.left), 1)} ${q.left > 0 ? 'à droite' : 'à gauche'}`; } } $('mesure').textContent = t; $('mesure').classList.toggle('lu', S.rangeFlash > 0);
-  let id = ''; if (S.bino || (S.ads > .9 && diff === 'assiste')) { const a = aimed(.006); if (a) { id = a.label; if (a instanceof Animal) { const ok = mission.plan && (mission.plan[a.kind] || 0) > (S.bag[a.kind] || 0); id += !a.alive ? ' · au sol' : (ok ? ' · autorisé' : ' · hors plan') + { broute: '', marche: ' · se déplace', alerte: ' · en alerte', fuit: ' · en fuite' }[a.state]; $('ident').className = ok || !a.alive ? '' : 'mal'; } else $('ident').className = a.R && a.R.civil ? 'mal' : ''; if (S.bino) id += ` · ${fr(a.center().distanceTo(player.eye()))} m`; } } $('ident').textContent = id;
+  let id = ''; if (S.bino || (S.ads > .9 && diff === 'assiste')) { const a = aimed(.006); if (a) { id = a.label; if (a instanceof Animal) { const ok = mission.plan && (mission.plan[a.kind] || 0) > (S.bag[a.kind] || 0); id += !a.alive ? ' · mort' : a.zone ? ' · blessé, encore vivant' : (ok ? ' · autorisé' : ' · hors plan') + { broute: '', marche: ' · se déplace', alerte: ' · en alerte', fuit: ' · en fuite' }[a.state]; $('ident').className = ok || !a.alive ? '' : 'mal'; } else $('ident').className = a.R && a.R.civil ? 'mal' : ''; if (S.bino) id += ` · ${fr(a.center().distanceTo(player.eye()))} m`; } } $('ident').textContent = id;
   if (mission.plan) { const n = G.animals.filter(a => a.alive && a.state !== 'fuit' && a.alarm > .3).length; $('alerte').textContent = n ? (G.animals.some(a => a.alive && a.smell && a.alarm > .3) ? 'Votre odeur est portée par le vent' : 'Un animal se méfie') : ''; } else $('alerte').textContent = G.humans.some(h => h.alive && h.state === 'alerte') ? (G.located > .75 ? 'Position repérée' : 'Garde en alerte') : '';
 }
 let last = 0, acc = 0, frames = 0, birdT = 4;
@@ -286,6 +294,7 @@ function tick(now) {
 }
 function step(raw) {
   let dt = Math.min(raw, .05); const playing = G.state === 'jeu';
+  if (playing && mission.plan && (hurtT -= dt) < 0) { hurtT = .5; const n = hurt().length; if (n || hurtN) objectives(); hurtN = n; }
   if (playing || G.state === 'menu' || G.state === 'fin') {
     G.scale = S.cam && playing ? (S.cam.at ? .4 : S.cam.b.t < .06 ? .06 : S.cam.b.t > S.cam.total - .05 ? .07 : .55) : 1; const w = dt * G.scale; G.time += w; U.t.value = G.time; const gu = 1 + .28 * Math.sin(G.time * .37) + .2 * Math.sin(G.time * .91 + 2) + .12 * Math.sin(G.time * 2.3), tw = .14 * Math.sin(G.time * .21), c = Math.cos(tw), s = Math.sin(tw); G.wind.set((G.windBase.x * c - G.windBase.z * s) * gu, 0, (G.windBase.x * s + G.windBase.z * c) * gu); U.wind.value.set(G.wind.x * .32, G.wind.z * .32);
     G.runQueue(); if (playing) { S.t += dt; if (!S.cam) updatePlayer(dt); updateBullets(w); if (S.ending && (S.ending.t -= dt) <= 0 && !S.cam) return showEnd(); if (!S.ammo && !S.reserve && !G.bullets.length && !S.ending && (S.out += dt) > 4) finish(false, 'Plus de munitions.'); }
