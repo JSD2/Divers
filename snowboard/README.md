@@ -12,6 +12,8 @@ Les navigateurs ne donnent accès aux capteurs de mouvement qu'en HTTPS (ou sur 
 - `js/jeu.js` : capteurs, physique, caméra, neige projetée, son, rendu réaliste, interface
 - `js/pieces.js` : casque, masque, visage, gants et chaussures sculptés
 - `js/rivaux.js` : mode cross, adversaires, contacts et coups
+- Surf : maintenir « Ramer » (Maj) puis toucher « Debout » (espace) au bon moment ; les fenêtres sont dans `DEP`, en tête de `js/surf.js`
+- L’inclinaison demande un vrai navigateur (Safari, Chrome) : l’app Claude ne transmet pas les capteurs
 - `js/lieux.js` : les cartes. Quatre montagnes (Alpes, Laponie, Glacier, Canyon) et quatre spots (Lagon, Landes, Irlande, Namibie) ; ajouter une entrée et un bouton suffit pour en créer une autre
 - `js/surfeur.js` : le surfeur (peau, lycra, short, visage) et sa planche
 - `js/vague.js` : la vague et son décor. Une table donne la forme du rouleau ; l'affichage et la physique lisent la même
