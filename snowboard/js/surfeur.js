@@ -170,8 +170,8 @@ function equipeSurf(R, I, add, mat, inv) {
 function allonge(P, k, t, up, face, rame) {
   const Q = { pel: [0, .165, .30], che: [0, .27, -.13], nek: [0, .345, -.255], hiL: [-.09, .15, .33], hiR: [.09, .15, .33], knL: [-.10, .10, .74], knR: [.10, .10, .74], anL: [-.08, .13, 1.12], anR: [.08, .13, 1.12], shL: [-.175, .27, -.17], shR: [.175, .27, -.17] };
   for (const q in Q) P[q].lerp(new V3(...Q[q]), k);
-  for (const [q, s, f] of [['L', -1, 0], ['R', 1, Math.PI]]) { // moulinets de rame, ou mains à plat sur le pont pour se lever
-    const a = t * 6.2 + f, w = new V3(s * (.36 + .04 * Math.cos(a)), .22 + .27 * Math.sin(a), -.30 - .42 * Math.cos(a)).lerp(new V3(s * .19, .06, -.16), 1 - rame), S = P['sh' + q], el = new V3(), wr = new V3();
+  for (const [q, s, f] of [['L', -1, 0], ['R', 1, Math.PI]]) { // moulinets de rame (la main avance au-dessus de l'eau et tire dessous), ou mains à plat sur le pont pour se lever
+    const a = f - t * 6.2, w = new V3(s * (.36 + .04 * Math.cos(a)), .22 + .27 * Math.sin(a), -.30 - .42 * Math.cos(a)).lerp(new V3(s * .19, .06, -.16), 1 - rame), S = P['sh' + q], el = new V3(), wr = new V3();
     Rider.prototype.limb(S, w, .3182, .2901, new V3(s * .8, .9, .3), el, wr); P['el' + q].lerp(el, k); P['wr' + q].lerp(wr, k); const d = new V3().subVectors(P['wr' + q], P['el' + q]).normalize(); if (rame < .5) d.lerp(new V3(0, -.1, -1), .8 * k).normalize(); P['ha' + q].copy(P['wr' + q]).addScaledVector(d, .117);
   }
   P.ftL.copy(P.anL).add(new V3(0, -.09, 0).lerp(new V3(0, -.02, .09), k)); P.ftR.copy(P.anR).add(new V3(0, -.09, 0).lerp(new V3(0, -.02, .09), k));
