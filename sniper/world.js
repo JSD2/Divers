@@ -291,7 +291,7 @@ class World {
     const s = this.sun = new THREE.DirectionalLight(B.sun, B.sunI); s.castShadow = true; s.shadow.mapSize.setScalar(coarse ? 2048 : 4096); s.shadow.bias = -.0004; s.shadow.normalBias = .06; s.shadow.radius = 1.6;
     const hl = new THREE.HemisphereLight(new THREE.Color(B.zenith).lerp(new THREE.Color(B.horizon), .55), B.ground, B.hemi); this.group.add(s, s.target, hl); this.lights = [s, hl]; this.shadowAt(V3(), 64);
   }
-  addTrunk(x, z, rad, h) { const k = (x >> 3) + ',' + (z >> 3); let l = this.trunks.get(k); if (!l) this.trunks.set(k, l = []); l.push({ x, z, r: rad, y: this.height(x, z) + h }); }
+  addTrunk(x, z, rad, h, crown = 0) { const k = (x >> 3) + ',' + (z >> 3); let l = this.trunks.get(k); if (!l) this.trunks.set(k, l = []); l.push({ x, z, r: rad, y: this.height(x, z) + h, crown }); }
   trunkNear(x, z, d) { const a = x >> 3, b = z >> 3; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const l = this.trunks.get((a + i) + ',' + (b + j)); if (l) for (const t of l) if (Math.hypot(t.x - x, t.z - z) < d + t.r) return t; } return null; }
   buildWater() {
     const L = this.lake, m = this.water = new THREE.MeshStandardMaterial({ color: '#1d3230', roughness: .06, metalness: .35, transparent: true, opacity: .93 });
@@ -370,5 +370,15 @@ class World {
     return best;
   }
   clear(a, b) { return !this.hitStatic(a, b); }
+  // Ce que le regard ne traverse pas mais que la balle traverse : feuillages et buissons, sur les 100 derniers mètres avant le tireur (e).
+  veiled(a, e) {
+    const L = a.distanceTo(e), p = V3();
+    for (let s = .6; s < Math.min(L, 100); s += s < 16 ? .8 : 2.5) {
+      p.copy(e).lerp(a, s / L); const cx = p.x >> 3, cz = p.z >> 3;
+      for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (const c of this.trunks.get((cx + u) + ',' + (cz + v)) || []) { if (!c.crown || c.crown < 0 && this.B.snow === 1) continue; const h = Math.abs(c.crown), k = (p.y - c.y + h * .8) / h, w = c.crown > 0 ? (k > .1 && k < 1 ? .17 * (1.05 - k) : 0) : (k > .35 && k < 1 ? .24 : 0); if (Math.hypot(p.x - c.x, p.z - c.z) < w * h) return true; }
+    }
+    if (this.B.snow !== 1) for (const b of this.props[0].list) { const d = Math.hypot(b.x - e.x, b.z - e.z); if (d > 9) continue; const ux = (a.x - e.x) / L, uz = (a.z - e.z) / L, t = (b.x - e.x) * ux + (b.z - e.z) * uz; if (t > 0 && Math.abs((b.x - e.x) * uz - (b.z - e.z) * ux) < b.s * .5 && e.y + (a.y - e.y) * t / L < b.y + b.s * .75) return true; }
+    return false;
+  }
   dispose() { const s = new Set(); this.group.traverse(o => { if (o.geometry) s.add(o.geometry); if (o.material) s.add(o.material); if (o.isInstancedMesh) o.dispose(); }); s.forEach(x => x.dispose()); this.hTex.dispose(); this.flora.dispose(); this.sun.shadow.dispose(); }
 }

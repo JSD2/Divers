@@ -46,7 +46,7 @@ function fire() {
   S.recoilV = weapon.recul * (player.stance === 2 ? .75 : player.stance === 1 ? .95 : 1.25); S.kick = 1; player.breath = Math.max(0, player.breath - .06);
   const mz = b.p.clone().addScaledVector(d.clone().normalize(), 1.1); if (S.ads < .5) G.puff(mz, '#d8d2c6', .3, 4);
   for (const a of G.animals) { const ds = a.pos.distanceTo(player.pos); if (a.alive && ds < 650) G.later(() => { if (a.alive && G.animals.includes(a)) { if (ds < 330 || Math.random() < .5) a.scare(player.pos, .9); else { a.state = 'alerte'; a.wait = 6; a.alarm = .7; } } }, ds / 343 * 1000 + 250 + Math.random() * 500); }
-  if (G.humans.length) { const far = player.pos.distanceTo(S.lastPos || V3(1e4)) > 28; G.located = clamp((far ? G.located * .4 : G.located) + (mission.dist > 500 ? .24 : .3), 0, 1); S.lastPos = player.pos.clone(); }
+  if (G.humans.length) { const far = player.pos.distanceTo(S.lastPos || V3(1e4)) > 28; G.located = clamp((far ? G.located * .4 : G.located) + (mission.dist > 500 ? .24 : .3) * (watched() ? 1 : .35), 0, 1); S.lastPos = player.pos.clone(); }
 }
 function bulletMesh() { const g = new Geo(); g.loft([[0, -.016, .0039, .0039], [0, 0, .0039, .0039], [0, .008, .0034, .0034], [0, .017, .0008, .0008]], { top: '#b8733a', seg: 16 }); const m = new THREE.Mesh(g.build(), new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .8, roughness: .32, envMap: env.texture })); m.scale.setScalar(5); return m; }
 function updateBullets(dt) {
@@ -87,10 +87,16 @@ G.onHumanDown = h => {
 G.onEscape = h => { if (h.gone) return; h.gone = true; h.g.visible = false; finish(false, 'L’officier a pris la fuite.', 1); };
 G.onRelay = r => { record(`${r.label} hors service`, 150 + Math.round(r.info.dist / 5), r.info); if (G.relays.every(x => !x.alive)) finish(true, 'Le relais est muet.', 3); };
 G.onPlate = (p, info) => { const c = info.off / (p.r * 100), pts = c < .33 ? 100 : c < .7 ? 70 : 50; const k = p.done ? 5 : Math.round(pts * (p.move ? 1.5 : 1)); p.done = true; record(`${p.label}, à ${fr(info.off)} cm du centre`, k, info); if (G.plates.every(x => x.done)) finish(true, 'Toutes les plaques ont sonné.', 3); };
+// Repérage : il monte quand un garde vous voit bouger, il retombe vite à couvert et lentement si vous restez couché sans bouger.
+const watched = () => G.humans.some(h => { if (!h.alive || !h.R.gun) return false; h.look4(); return h.seeLow || h.seeHigh; });
+function spotting(dt) {
+  if (!G.humans.length) return; const seen = G.humans.some(h => h.alive && h.R.gun && (h.state === 'alerte' || h.state === 'duel' || h.state === 'bouge') && h.sees); S.hidden = seen ? 0 : (S.hidden || 0) + dt;
+  const move = player.speed > .4, r = !seen ? -.14 : player.stance === 2 && !move ? -.03 : [.05, .025, .012][player.stance] * (move ? 2 : 1) * clamp(350 / mission.dist, .5, 1.3); if (r < 0 || seen) G.located = clamp(G.located + r * dt, seen && r < 0 && G.humans.some(h => h.role === 'tireur' && h.alive) ? Math.min(G.located, .45) : 0, 1);
+}
 G.enemyShot = h => {
-  const e = player.eye(), a = h.center().setY(h.pos.y + 1.4), d = a.distanceTo(e), pan = Math.sin(ang(Math.atan2(-(a.x - e.x), -(a.z - e.z)) - player.yaw)) * -.8, sn = h.role === 'tireur'; h.shotT = 9; const mz = a.clone().add(V3(Math.sin(h.yaw) * 1.05, .1, Math.cos(h.yaw) * 1.05)); G.puff(mz, '#d8d2c6', 1.5, 7);
+  const e = player.eye(), a = h.pos.clone().add(V3(0, h.kneel > .5 ? 1.05 : 1.55, 0)), d = a.distanceTo(e), pan = Math.sin(ang(Math.atan2(-(a.x - e.x), -(a.z - e.z)) - player.yaw)) * -.8, sn = h.role === 'tireur'; h.shotT = 9; const mz = a.clone().add(V3(Math.sin(h.yaw) * 1.05, .1, Math.cos(h.yaw) * 1.05)); G.puff(mz, '#d8d2c6', 1.5, 7);
   { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.puff, color: new THREE.Color(14, 9, 4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); f.position.copy(mz); f.scale.setScalar(1.3); scene.add(f); G.parts.push({ m: f, t: 0, life: .13, s: 1.6, v: V3() }); }
-  G.later(() => { if (G.state !== 'jeu') return; Snd.farShot(d, pan); S.shake = .5; const p = (sn ? .5 : .2) * [1, .7, .38][player.stance] * (player.speed > 2 ? .4 : 1) * (diff === 'assiste' ? .7 : 1); if (world.clear(a, e) && Math.random() < p) { player.hp -= sn ? 40 : 22; S.shake = 1.4; $('choc').style.opacity = .75; toast('Vous êtes touché : suivez la flèche rouge, couchez-vous ou changez de place', 3, true); if (player.hp <= 0) finish(false, 'Vous avez été mis hors de combat.', .6); } else { G.puff(e.clone().add(V3((Math.random() - .5) * 5, -player.eyeH, (Math.random() - .5) * 5 - 1)), '#8a7656', .4, 5); toast('Tir adverse dans votre direction', 2, true); } }, d / 850 * 1000);
+  G.later(() => { if (G.state !== 'jeu') return; Snd.farShot(d, pan); S.shake = .5; const p = (sn ? .5 : .2) * [1, .7, .38][player.stance] * (player.speed > 2 ? .4 : 1) * (diff === 'assiste' ? .7 : 1); const now = player.eye(); if (world.clear(a, now) && !world.veiled(a, now) && Math.random() < p) { player.hp -= sn ? 40 : 22; S.shake = 1.4; $('choc').style.opacity = .75; toast('Vous êtes touché : suivez la flèche rouge, couchez-vous ou changez de place', 3, true); if (player.hp <= 0) finish(false, 'Vous avez été mis hors de combat.', .6); } else { G.puff(e.clone().add(V3((Math.random() - .5) * 5, -player.eyeH, (Math.random() - .5) * 5 - 1)), '#8a7656', .4, 5); toast('Tir adverse dans votre direction', 2, true); } }, d / 850 * 1000);
 };
 function finish(ok, why, delay = 0) { if (S.ending) return; S.ending = { ok, why, t: delay + (S.cam ? 1.5 : 0) }; }
 function showEnd() {
@@ -126,7 +132,7 @@ function begin(m) {
   mission = m; clear(); setWorld(m.world); setWeapon(WEAPONS[m.arme && !gunPick['_' + m.id] ? m.arme : gunPick[mode]]);
   const P = m.world.perch, a = Math.random() * TAU; Object.assign(player, { yaw: 0, pitch: -.05, stance: m.plan ? 0 : 2, hp: 100, breath: 1, tired: 0, speed: 0 }); player.pos.set(P.x, world.height(P.x, P.z), P.z); player.eyeH = EYE[player.stance]; player.vel.set(0, 0, 0);
   const wv = m.vent * (.6 + Math.random() * .7); G.windBase.set(Math.cos(a) * wv, 0, Math.sin(a) * wv); if (m.plan) { G.windBase.set((Math.random() - .5) * wv, 0, wv * .8); }
-  Object.assign(S, { ads: 0, aim: false, bino: false, elev: 0, wind: 0, ammo: weapon.mag, reserve: m.balles - weapon.mag, cycle: 0, reload: 0, range: 0, rangeT: 0, rangeOn: null, rangeDir: null, rangeFlash: 0, recoil: 0, recoilV: 0, cam: null, t: 0, log: [], score: 0, shots: 0, hits: 0, bag: {}, faults: 0, ending: null, lastPos: null, out: 0, brame: 6 }); G.located = m.id === 's3' ? .5 : 0;
+  Object.assign(S, { ads: 0, aim: false, bino: false, elev: 0, wind: 0, ammo: weapon.mag, reserve: m.balles - weapon.mag, cycle: 0, reload: 0, range: 0, rangeT: 0, rangeOn: null, rangeDir: null, rangeFlash: 0, recoil: 0, recoilV: 0, cam: null, t: 0, log: [], score: 0, shots: 0, hits: 0, bag: {}, faults: 0, ending: null, lastPos: null, hidden: 0, out: 0, brame: 6 }); G.located = m.id === 's3' ? .5 : 0;
   if (m.faune) spawnFauna(m); const c = m.world.camp; if (m.humains) G.humans = campHumans(c, m.humains).map(h => new Human(G, h)); if (m.relais) G.relays = m.relais.map((p, i) => new Relay(G, { x: c.x + p[0], z: c.z + p[1], nom: 'Boîtier ' + 'ABC'[i] }));
   if (m.plaques) G.plates = m.plaques.map(([d, x, r, move]) => new Plate(G, { x: P.x + x, z: P.z - d, r, move, y: Math.max(1.1, r + .7), dist: d, sign: String(d), nom: move ? `Plaque mobile ${d} m` : `Plaque ${d} m` }));
   objectives(); $('arme').textContent = weapon.nom; toast(m.brief, 7); G.state = 'jeu'; show('');
@@ -286,13 +292,14 @@ let hudT = 0; function updateText(dt) {
   $('balles').textContent = S.ammo; $('reserve').textContent = S.reserve; $('posture').textContent = STANCES[player.stance]; $('souffle').style.width = player.breath * 100 + '%'; $('souffle').parentNode.classList.toggle('bas', player.gasp > 0 || player.breath < .25); $('vie').parentNode.hidden = !G.humans.length; $('vie').style.width = Math.max(0, player.hp) + '%'; $('charge').textContent = S.reload > 0 ? 'Rechargement' : S.cycle > .1 && S.ammo ? 'Culasse' : '';
   let t = ''; if (S.rangeT > 0) { t = `${fr(S.range)} m`; if (S.rangeOn && S.ads < .9 && !S.bino) t = `${S.rangeOn.S ? S.rangeOn.S.nom : S.rangeOn.label} · ${t}`; if (diff === 'assiste') { const q = solve(S.range, crossWind(), S.rangePitch); t += ` · hausse ${fr(Math.max(0, q.up), 1)} · dérive ${fr(Math.abs(q.left), 1)} ${q.left > 0 ? 'à droite' : 'à gauche'}`; } } $('mesure').textContent = t; $('mesure').classList.toggle('lu', S.rangeFlash > 0);
   let id = ''; if (S.bino || (S.ads > .9 && diff === 'assiste')) { const a = aimed(.006); if (a) { id = a.label; if (a instanceof Animal) { const ok = mission.plan && (mission.plan[a.kind] || 0) > (S.bag[a.kind] || 0); id += !a.alive ? ' · mort' : a.zone ? ' · blessé, encore vivant' : (ok ? ' · autorisé' : ' · hors plan') + { broute: '', marche: ' · se déplace', alerte: ' · en alerte', fuit: ' · en fuite' }[a.state]; $('ident').className = ok || !a.alive ? '' : 'mal'; } else $('ident').className = a.R && a.R.civil ? 'mal' : ''; if (S.bino) id += ` · ${fr(a.center().distanceTo(player.eye()))} m`; } } $('ident').textContent = id;
-  if (mission.plan) { const n = G.animals.filter(a => a.alive && a.state !== 'fuit' && a.alarm > .3).length; $('alerte').textContent = n ? (G.animals.some(a => a.alive && a.smell && a.alarm > .3) ? 'Votre odeur est portée par le vent' : 'Un animal se méfie') : ''; } else $('alerte').textContent = G.humans.some(h => h.alive && h.state === 'alerte') ? (G.located > .75 ? 'Position repérée' : 'Garde en alerte') : '';
+  if (mission.plan) { const n = G.animals.filter(a => a.alive && a.state !== 'fuit' && a.alarm > .3).length; $('alerte').textContent = n ? (G.animals.some(a => a.alive && a.smell && a.alarm > .3) ? 'Votre odeur est portée par le vent' : 'Un animal se méfie') : ''; } else $('alerte').textContent = G.humans.some(h => h.alive && h.state === 'alerte') ? (S.hidden > 1 ? 'À couvert : ils ne vous voient pas' : G.located > .75 ? 'Position repérée' : 'Garde en alerte') : '';
 }
 let last = 0, acc = 0, frames = 0, birdT = 4;
 function tick(now) {
   requestAnimationFrame(tick); const raw = Math.min(.1, (now - last) / 1000 || .016); last = now; step(raw); quality(raw);
 }
 function step(raw) {
+  if (G.state === 'jeu') spotting(Math.min(raw, .05));
   let dt = Math.min(raw, .05); const playing = G.state === 'jeu';
   if (playing && mission.plan && (hurtT -= dt) < 0) { hurtT = .5; const n = hurt().length; if (n || hurtN) objectives(); hurtN = n; }
   if (playing || G.state === 'menu' || G.state === 'fin') {

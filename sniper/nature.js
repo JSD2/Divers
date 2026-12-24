@@ -112,7 +112,7 @@ Object.assign(World.prototype, {
     const r = this.r, q = LITE ? .4 : 1, F = this.flora = new Flora(this, B), snow = B.snow === 1, p = this.cfg.perch, c = this.cfg.camp; let n = 0; const want = 7000 * q, plant = (x, z, y, f, inside) => {
       const pine = this.N.n(x / 90 + 9, z / 90) * .4 + r() < B.mixP, edge = 1 - f * .35, ry = r() * TAU; let k, h, col = '#fff';
       if (pine) { k = r() < .55 ? 'pin1' : 'pin2'; h = (13 + r() * 13) * (r() < .16 ? .45 : 1); col = new THREE.Color().setHSL(.2 + r() * .06, .12, .72 + r() * .2); } else { k = ['chene', 'chene', 'frene', 'tremble'][r() * 4 | 0]; h = (9 + r() * 8) * (r() < .15 ? .5 : 1); col = k === 'tremble' ? new THREE.Color().setScalar(.8 + r() * .3) : B.fall ? new THREE.Color(B.leaves[r() * B.leaves.length | 0]).offsetHSL((r() - .5) * .03, 0, (r() - .5) * .07) : new THREE.Color().setScalar(.75 + r() * .35); }
-      F.plant(k, x, y - .12, z, h, ry, col); if (inside) this.addTrunk(x, z, (pine ? .019 : .028) * h, h * .8); };
+      F.plant(k, x, y - .12, z, h, ry, col); if (inside) this.addTrunk(x, z, (pine ? .019 : .028) * h, h * .8, pine ? h : -h); };
     const g = new Set(), key = (x, z) => (x / 2.6 | 0) + ',' + (z / 2.6 | 0);
     for (let i = 0; i < 60000 && n < want; i++) { const x = (r() - .5) * (MAP - 10), z = (r() - .5) * (MAP - 10), f = this.forest(x, z); if (r() > f * .95 + (f > 0 && r() < .015 ? .3 : 0)) continue; const k = key(x, z); if (g.has(k)) continue; g.add(k); n++; plant(x, z, this.height(x, z), f, true); }
     // au-delà de la carte : la forêt continue sur les collines
