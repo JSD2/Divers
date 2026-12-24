@@ -131,7 +131,7 @@ class Animal extends Actor {
   sense(dt) {
     const G = this.G, p = G.player, dx = p.pos.x - this.pos.x, dz = p.pos.z - this.pos.z, d = Math.hypot(dx, dz); if (d > 420) { this.alarm = Math.max(0, this.alarm - dt * .05); return; }
     let r = 0; const st = [1, .55, .22][p.stance], mv = p.speed > 3 ? 2.6 : p.speed > .2 ? 1.25 : .32, facing = Math.cos(ang(Math.atan2(dx, dz) - this.yaw)) > -.35 ? 1 : .15, cover = lerp(1, .4, G.world.forest(p.pos.x, p.pos.z));
-    if (this.sees === undefined || (this.seeT = (this.seeT || 0) - dt) < 0) { this.seeT = .8; this.sees = d < 330 && G.world.clear(this.center(), p.eye()); }
+    if (this.sees === undefined || (this.seeT = (this.seeT || 0) - dt) < 0) { this.seeT = .8; const c = this.center(), e = p.eye(); this.sees = d < 330 && G.world.clear(c, e) && !G.world.veiled(c, e); }
     if (this.sees) r += st * mv * facing * cover * (110 / Math.max(d, 12)) ** 2 * .09;
     r += (p.speed > 3 ? 1 : p.speed > .3 ? .22 * st : 0) * (55 / Math.max(d, 8)) ** 2 * .3;
     const w = G.wind, wl = Math.hypot(w.x, w.z); if (wl > .4) { const c = -(w.x * dx + w.z * dz) / (wl * d); if (c > .82 && d < 230) { r += (c - .82) * 5 * (120 / Math.max(d, 25)) ** 1.5 * .07; this.smell = true; } else this.smell = false; }
