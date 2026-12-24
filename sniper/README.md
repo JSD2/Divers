@@ -33,6 +33,7 @@ Un seul fichier à emporter : `python3 outils/compiler.py affut.html` réunit co
 | `assets2.js` | Ciels, sols, matériaux et fusil, produits par `outils/photos.py` |
 | `assets3.js` | Animaux et corps humain articulés, produits par `outils/betes.html` puis `outils/humain.py` |
 | `assets4.js` | Ciels, sol aride et vignettes des cartes, produits par `outils/cartes.py` |
+| `assets5.js` | Mains gantées et avant-bras de la vue subjective (MakeHuman, CC0), produits par `outils/fusil.js` puis `outils/mains.py` |
 | `vivant.js` | Animation des animaux et des personnages, pelage, tenue de l'arme |
 
 Crédits : arbres et textures de [ez-tree](https://github.com/dgreenheck/ez-tree), MIT, © 2024 Daniel Greenheck ; ciels, sols, matériaux et fusil de [Poly Haven](https://polyhaven.com), CC0  ; animaux articulés de [Quaternius](https://quaternius.com), CC0, remodelés par espèce ; corps humain de [MakeHuman](https://static.makehumancommunity.org), CC0 ; moteur [three.js](https://threejs.org), MIT.

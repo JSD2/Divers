@@ -240,17 +240,43 @@ const WEAPONS = {
   r300: { nom: 'Chasse .300 WM', court: '.300', v0: 940, k: .00072, m: 11.7, mag: 3, zoom: [3, 12], stock: '#8a5a33', wood: 1, recul: 1.35, desc: 'Crosse noyer, légère et rapide' },
   r7x64: { nom: 'Chasse 7×64', court: '7×64', v0: 850, k: .00076, m: 10.5, mag: 4, zoom: [2.5, 10], stock: '#6e4427', wood: 1, recul: .9, desc: 'Classique des forêts françaises' },
 };
+// Gants de cuir et manches : le grain vient d'un relief calculé, l'ombre de contact est déjà dans les sommets
+function handGeo(q) {
+  if (q.geo) return q.geo; const g = q.geo = new THREE.BufferGeometry(), f = (s, T, k) => Float32Array.from(new T(bytes(s)), v => v / k), c = f(q.c, Uint8Array, 255), C = new Float32Array(c.length * 3); c.forEach((v, i) => C.fill(v * v, i * 3, i * 3 + 3));
+  g.setAttribute('position', new THREE.BufferAttribute(f(q.p, Int16Array, q.k), 3)); g.setAttribute('normal', new THREE.BufferAttribute(f(q.n, Int8Array, 127), 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); if (q.m) g.setAttribute('aM', new THREE.BufferAttribute(f(q.m, Uint8Array, 255), 1)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(q.i)), 1)); return g;
+}
+function handMats(hunt) {
+  const mk = (id, o, height, tint = '', cuir) => MATS[id] ??= (() => {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...o }); m.customProgramCacheKey = () => id; if (cuir) m.defines.GANT = '';
+    m.onBeforeCompile = s => {
+      s.uniforms.tC = { value: TEX.camo }; s.uniforms.uL = { value: new THREE.Color(cuir || '#fff') }; s.vertexShader = 'varying vec3 vG,vGn;\n#ifdef GANT\nattribute float aM;varying float vM;\n#endif\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vG=position; vGn=normal;\n#ifdef GANT\n vM=aM;\n#endif');
+      s.fragmentShader = `varying vec3 vG,vGn;uniform sampler2D tC;uniform vec3 uL;
+        #ifdef GANT
+        varying float vM;
+        #else
+        const float vM=0.;
+        #endif
+        float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+        float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
+        float relief(vec3 p){${height}}\n` + s.fragmentShader
+        .replace('#include <color_fragment>', `#include <color_fragment>\n float hg=relief(vG); ${tint}`)
+        .replace('#include <normal_fragment_maps>', `{ vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),gx=dFdx(vG),gy=dFdy(vG),r1=cross(sy,normal),r2=cross(normal,sx); float dt=dot(sx,r1); vec3 gr=sign(dt)*((relief(vG+gx)-hg)*r1+(relief(vG+gy)-hg)*r2); normal=normalize(abs(dt)*normal-gr); }`);
+    }; return m; })();
+  const gant = 'vec3 q=p*3000.; float k=1.-smoothstep(.5,1.6,length(fwidth(q))),t=.00014*k*sin(q.x+q.y)*sin(q.z-q.y)+.0004*vn(p*210.),b=vn(p*620.); return mix(t,.0004*vn(p*260.)+.00022*abs(b*2.-1.)+.0001*vn(p*1500.),smoothstep(.47,.53,vM))-.0009*exp(-pow((vM-.5)/.045,2.));', toile = 'vec3 q=p*2100.; float k=1.-smoothstep(.5,1.6,length(fwidth(q))); return k*.00022*(sin(q.x+q.y)*sin(q.z-q.y))+.0009*vn(p*170.);';
+  return hunt ? { gant: mk('gantC', { color: '#8d8762', roughness: .85 }, gant, 'float fm=fwidth(vM)*.7+.004,km=smoothstep(.5-fm,.5+fm,vM),jo=exp(-pow((vM-.5)/.035,2.)),pt=exp(-pow((vM-.6)/.016,2.))*step(.4,fract((vG.x+vG.y*.7+vG.z)*260.)); diffuseColor.rgb=mix(diffuseColor.rgb,uL*(diffuseColor.rgb/diffuse),km)*(.78+.44*vn(vG*100.))*(1.-.6*jo); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.27,.19)*vColor,pt*.7);', '#6b4a31'), manche: mk('mancheC', { color: '#59603f', roughness: .95 }, toile, 'diffuseColor.rgb*=.8+.4*vn(vG*260.);') }
+    : { gant: mk('gantS', { color: '#7f836a', roughness: .85 }, gant, 'float fm=fwidth(vM)*.7+.004,km=smoothstep(.5-fm,.5+fm,vM),jo=exp(-pow((vM-.5)/.035,2.)),pt=exp(-pow((vM-.6)/.016,2.))*step(.4,fract((vG.x+vG.y*.7+vG.z)*260.)); diffuseColor.rgb=mix(diffuseColor.rgb,uL*(diffuseColor.rgb/diffuse),km)*(.78+.44*vn(vG*100.))*(1.-.6*jo); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.27,.19)*vColor,pt*.7);', '#4a4a40'), manche: mk('mancheS', { color: '#ffffff', roughness: .95 }, toile, 'vec3 w=pow(abs(normalize(vGn)),vec3(4.));w/=w.x+w.y+w.z; diffuseColor.rgb*=(texture2D(tC,vG.zy*3.).rgb*w.x+texture2D(tC,vG.xz*3.).rgb*w.y+texture2D(tC,vG.xy*3.).rgb*w.z)*vec3(.34,.36,.24);') };
+}
 // fusil photogrammétrique (Poly Haven, CC0) ; la crosse prend la teinte de l'arme choisie
 function buildRifle(W) {
   const M = mats(), g = new THREE.Group(), m = new Geo(), b = g.bolt = pivot(g, 0, .0227, .1), key = W.stock, tint = (n) => MATS['fusil' + n + key] ??= (() => {
-    const k = 'fusil_' + n, q = new THREE.MeshStandardMaterial({ map: TEX[k], roughnessMap: TEX[k + '_arm'], metalnessMap: TEX[k + '_arm'], roughness: 1, metalness: 1, normalMap: TEX[k + '_n'], normalScale: new THREE.Vector2(1, -1), envMap: MATS.steel.envMap, envMapIntensity: 1 }); q.metalLit = true;
+    const k = 'fusil_' + n, q = new THREE.MeshStandardMaterial({ map: TEX[k], roughnessMap: TEX[k + '_arm'], metalnessMap: TEX[k + '_arm'], roughness: 1, metalness: 1, normalMap: TEX[k + '_n'], normalScale: new THREE.Vector2(1, -1), envMap: MATS.steel.envMap, envMapIntensity: 1, aoMap: TEX[k + '_arm'], aoMapIntensity: 1 }); q.metalLit = true;
     if (!W.wood && !/acces/.test(n)) { q.onBeforeCompile = s => { s.uniforms.uS = { value: new THREE.Color(key) }; s.fragmentShader = 'uniform vec3 uS;\n' + s.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n { float l=dot(diffuseColor.rgb,vec3(.33)); diffuseColor.rgb=mix(uS*(.55+l*3.2),diffuseColor.rgb,smoothstep(.25,.6,metalnessFactor)); }'); }; q.customProgramCacheKey = () => 'crosse'; } return q; })();
   for (const p of ASSETS.fusil) {
     if (p.nom === 'wrap' && !W.wood) continue; const glass = /glass/.test(p.mat), e = p.g ??= unpack(p), o = new THREE.Mesh(e, glass ? (MATS.verre ??= new THREE.MeshStandardMaterial({ color: '#16243c', roughness: .06, metalness: .8, envMap: MATS.steel.envMap })) : tint(p.mat)), par = /bolt_/.test(p.nom) ? b : g; o.rotation.y = Math.PI / 2;
     o.position.set(0, -.028, -.22).sub(par.position); par.add(o);
   }
-  if (!W.wood) { m.cyl(0, .0227, -.85, .014, .014, .11, '#26282a', Math.PI / 2, 0, 0, 20); for (let i = 0; i < 3; i++) m.box(0, .0227, -.825 - i * .026, .031, .009, .009, '#0c0c0c'); for (const q of [-1, 1]) m.rod(V3(q * .012, -.02, -.5), V3(q * .035, -.03, -.32), .005, .005, '#222'); mesh(m, M.steel, g); }
-  // main d'appui et main de tir gantées
-  const h = new Geo(), gl = W.wood ? '#5b4a35' : '#33352c', sl = W.wood ? '#4b5236' : '#5a5e42'; h.loft([[-.075, -.36, .034, .025], [-.072, -.29, .038, .03], [-.1, -.22, .034, .034], [-.14, -.12, .04, .04]], { x: -.012, top: gl, seg: 12 }); h.loft([[-.13, -.15, .046, .046], [-.22, .06, .055, .055], [-.34, .3, .065, .065]], { x: -.03, top: sl, seg: 12 }); h.loft([[-.055, .06, .032, .02], [-.085, .12, .036, .034], [-.14, .19, .037, .037]], { x: .008, top: gl, seg: 12 }); h.loft([[-.13, .18, .045, .045], [-.24, .4, .06, .06], [-.3, .55, .066, .066]], { x: .03, top: sl, seg: 12 }); mesh(h, M.fur, g);
+  if (!W.wood) { m.cyl(0, .0227, -.85, .014, .014, .11, '#26282a', Math.PI / 2, 0, 0, 20); for (let i = 0; i < 3; i++) m.box(0, .0227, -.825 - i * .026, .031, .009, .009, '#0c0c0c'); mesh(m, M.steel, g); }
+  // mains gantées : la droite forme un groupe à part, pour aller manœuvrer la culasse
+  const mats2 = handMats(!!W.wood); g.hands = {}; for (const c of 'rl') { const h = g.hands[c] = pivot(g, 0, 0, 0); for (const k of ['gant', 'manche']) h.add(new THREE.Mesh(handGeo(ASSETS.mains[c][k]), mats2[k])); }
   g.traverse(o => { o.castShadow = false; o.frustumCulled = false; }); return g;
 }
