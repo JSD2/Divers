@@ -240,31 +240,56 @@ const WEAPONS = {
   r300: { nom: 'Chasse .300 WM', court: '.300', v0: 940, k: .00072, m: 11.7, mag: 3, zoom: [3, 12], stock: '#8a5a33', wood: 1, recul: 1.35, desc: 'Crosse noyer, légère et rapide' },
   r7x64: { nom: 'Chasse 7×64', court: '7×64', v0: 850, k: .00076, m: 10.5, mag: 4, zoom: [2.5, 10], stock: '#6e4427', wood: 1, recul: .9, desc: 'Classique des forêts françaises' },
 };
-// Gants de cuir et manches : le grain vient d'un relief calculé, l'ombre de contact est déjà dans les sommets
+// Mitaines, doigts nus et manches. Chaque sommet porte sa matière (cuir, peau) et sa place sur le doigt :
+// plis d'articulation, ongles et coutures sont dessinés au pixel près dans le matériau.
 function handGeo(q) {
-  if (q.geo) return q.geo; const g = q.geo = new THREE.BufferGeometry(), f = (s, T, k) => Float32Array.from(new T(bytes(s)), v => v / k), c = f(q.c, Uint8Array, 255), C = new Float32Array(c.length * 3); c.forEach((v, i) => C.fill(v * v, i * 3, i * 3 + 3));
-  g.setAttribute('position', new THREE.BufferAttribute(f(q.p, Int16Array, q.k), 3)); g.setAttribute('normal', new THREE.BufferAttribute(f(q.n, Int8Array, 127), 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); if (q.m) g.setAttribute('aM', new THREE.BufferAttribute(f(q.m, Uint8Array, 255), 1)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(q.i)), 1)); return g;
+  if (q.geo) return q.geo; const g = q.geo = new THREE.BufferGeometry(), f = (s, T, k) => Float32Array.from(new T(bytes(s)), v => v / k), c = f(q.c, Uint8Array, 255), C = new Float32Array(c.length * 3), A = (n, a, k) => g.setAttribute(n, new THREE.BufferAttribute(a, k)); c.forEach((v, i) => C.fill(v * v, i * 3, i * 3 + 3));
+  A('position', f(q.p, Int16Array, q.k), 3); A('normal', f(q.n, Int8Array, 127), 3); A('color', C, 3); if (q.m) { A('aM', f(q.m, Uint8Array, 255), 2); A('aD', f(q.d, Uint16Array, 65535), 3); } g.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(q.i)), 1)); return g;
 }
+const BRUIT = `float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float gs(float x,float s){x/=s;return exp(-x*x);}
+float toile(vec3 p,float f){vec3 q=p*f;float k=1.-smoothstep(.5,1.6,length(fwidth(q)));return k*sin(q.x+q.y)*sin(q.z-q.y);}`;
+const MAIN = `varying vec2 vM;varying vec3 vD;
+// position sur le doigt : u (articulations à 1, 2, 3, bout à 4), dos et côté en millimètres
+vec3 lieu(vec3 d){return vec3(d.x*5.,(d.y-.5)*30.,(d.z-.5)*30.);}
+float ongle(vec3 l){vec2 q=vec2((l.x-3.70)/.25,l.z/5.6);float e=pow(pow(abs(q.x),3.)+pow(abs(q.y),3.),1./3.);return l.y>0.?1.-e:-1.;}
+float plis(vec3 l,vec3 p){float w=.35*(vn(p*420.)-.5),a=0.;
+  float dos=smoothstep(1.,5.,l.y),pau=smoothstep(-1.,-5.,l.y);
+  for(int i=2;i<4;i++){float x=l.x-float(i),y=x+w*.12+.012*sin(l.z*.9);
+    a+=dos*gs(x,.13)*(gs(y,.022)+.8*gs(y-.075,.018)+.8*gs(y+.075,.018)+.5*gs(y-.14,.016)+.5*gs(y+.14,.016));
+    a+=(1.-dos)*(gs(y,.026)+.55*gs(y+.07,.02));}
+  return a;}
+float relief(vec3 p,vec3 d,vec2 m){vec3 l=lieu(d);
+  float t=.00016*toile(p,2600.)+.0005*vn(p*190.),b=vn(p*620.),c=.0004*vn(p*260.)+.00022*abs(b*2.-1.)+.0001*vn(p*1500.);
+  float g=mix(t,c,smoothstep(.47,.53,m.x))-.0009*gs(m.x-.5,.045);
+  float on=smoothstep(0.,.10,ongle(l)),s=-.00055*plis(l,p)+.00010*vn(p*1300.)+.00022*vn(p*330.);
+  s=mix(s,.00025,on)-.0005*gs(ongle(l)-.02,.05);
+  return mix(g,s,step(.5,m.y));}`;
+const MAIN_COUL = `vec3 lu=lieu(vD);float fm=fwidth(vM.x)*.7+.004,km=smoothstep(.5-fm,.5+fm,vM.x),jo=gs(vM.x-.5,.035),pt=gs(vM.x-.6,.016)*step(.4,fract((vG.x+vG.y*.7+vG.z)*260.))*smoothstep(18.,34.,length(vec2(dFdx(vM.x),dFdy(vM.x)))/length(vec2(length(dFdx(vG)),length(dFdy(vG)))));
+ vec3 ga=mix(diffuseColor.rgb/vColor,uL,km)*(.78+.44*vn(vG*100.))*(1.-.6*jo);ga=mix(ga,vec3(.30,.27,.19),pt*.7);
+ float ou=gs(vM.y-.40,.012);ga*=1.-.45*ou-.35*smoothstep(.47,.5,vM.y);
+ float pl=plis(lu,vG),on=ongle(lu),no=smoothstep(0.,.08,on),ro=.55*(gs(lu.x-2.,.2)+gs(lu.x-3.,.16))+.8*smoothstep(3.45,4.,lu.x);
+ vec3 pe=mix(vec3(.50,.27,.17),vec3(.56,.21,.145),clamp(ro,0.,1.)*.75)*(.86+.28*vn(vG*150.))*(.93+.14*vn(vG*700.));
+ pe=mix(pe,pe*vec3(1.12,1.02,.98),smoothstep(0.,-5.,lu.y));pe*=1.-vec3(.38,.46,.5)*min(1.,pl);
+ vec3 nl=mix(vec3(.60,.33,.255),vec3(.70,.55,.44),smoothstep(3.87,3.91,lu.x));nl=mix(nl,vec3(.68,.47,.39),gs(lu.x-3.47,.05)*.6);
+ pe=mix(pe,nl,no);pe*=1.-.45*gs(on-.0,.07);
+ float ps=smoothstep(.5-fwidth(vM.y),.5+fwidth(vM.y),vM.y);pe*=mix(1.,.55,gs(vM.y-.52,.05));
+ diffuseColor.rgb=mix(ga,pe,ps)*vColor;`;
 function handMats(hunt) {
-  const mk = (id, o, height, tint = '', cuir) => MATS[id] ??= (() => {
-    const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...o }); m.customProgramCacheKey = () => id; if (cuir) m.defines.GANT = '';
+  const mk = (id, o, relief, tint, cuir) => MATS[id] ??= (() => {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...o }), G = !!cuir, rel = G ? 'relief(vG+gX,vD+dX,vM+mX)' : 'relief(vG+gX)', x = a => rel.replace(/X/g, a); m.customProgramCacheKey = () => id;
     m.onBeforeCompile = s => {
-      s.uniforms.tC = { value: TEX.camo }; s.uniforms.uL = { value: new THREE.Color(cuir || '#fff') }; s.vertexShader = 'varying vec3 vG,vGn;\n#ifdef GANT\nattribute float aM;varying float vM;\n#endif\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vG=position; vGn=normal;\n#ifdef GANT\n vM=aM;\n#endif');
-      s.fragmentShader = `varying vec3 vG,vGn;uniform sampler2D tC;uniform vec3 uL;
-        #ifdef GANT
-        varying float vM;
-        #else
-        const float vM=0.;
-        #endif
-        float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
-        float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
-        float relief(vec3 p){${height}}\n` + s.fragmentShader
-        .replace('#include <color_fragment>', `#include <color_fragment>\n float hg=relief(vG); ${tint}`)
-        .replace('#include <normal_fragment_maps>', `{ vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),gx=dFdx(vG),gy=dFdy(vG),r1=cross(sy,normal),r2=cross(normal,sx); float dt=dot(sx,r1); vec3 gr=sign(dt)*((relief(vG+gx)-hg)*r1+(relief(vG+gy)-hg)*r2); normal=normalize(abs(dt)*normal-gr); }`);
+      s.uniforms.tC = { value: TEX.camo }; s.uniforms.uL = { value: new THREE.Color(cuir || '#fff') };
+      s.vertexShader = 'varying vec3 vG,vGn;' + (G ? 'attribute vec2 aM;attribute vec3 aD;varying vec2 vM;varying vec3 vD;' : '') + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vG=position; vGn=normal;' + (G ? 'vM=aM; vD=aD;' : ''));
+      s.fragmentShader = 'varying vec3 vG,vGn;uniform sampler2D tC;uniform vec3 uL;\n' + BRUIT + relief + '\n' + s.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + tint)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (G ? 'roughnessFactor=mix(mix(roughnessFactor,.6,km),mix(.52,.3,no),ps);' : ''))
+        .replace('#include <normal_fragment_maps>', `{ vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),gx=dFdx(vG),gy=dFdy(vG),r1=cross(sy,normal),r2=cross(normal,sx);${G ? 'vec3 dx=dFdx(vD),dy=dFdy(vD);vec2 mx=dFdx(vM),my=dFdy(vM);float hg=relief(vG,vD,vM);' : 'float hg=relief(vG);'} float dt=dot(sx,r1); vec3 gr=sign(dt)*((${x('x')}-hg)*r1+(${x('y')}-hg)*r2); normal=normalize(abs(dt)*normal-gr); }`);
     }; return m; })();
-  const gant = 'vec3 q=p*3000.; float k=1.-smoothstep(.5,1.6,length(fwidth(q))),t=.00014*k*sin(q.x+q.y)*sin(q.z-q.y)+.0004*vn(p*210.),b=vn(p*620.); return mix(t,.0004*vn(p*260.)+.00022*abs(b*2.-1.)+.0001*vn(p*1500.),smoothstep(.47,.53,vM))-.0009*exp(-pow((vM-.5)/.045,2.));', toile = 'vec3 q=p*2100.; float k=1.-smoothstep(.5,1.6,length(fwidth(q))); return k*.00022*(sin(q.x+q.y)*sin(q.z-q.y))+.0009*vn(p*170.);';
-  return hunt ? { gant: mk('gantC', { color: '#8d8762', roughness: .85 }, gant, 'float fm=fwidth(vM)*.7+.004,km=smoothstep(.5-fm,.5+fm,vM),jo=exp(-pow((vM-.5)/.035,2.)),pt=exp(-pow((vM-.6)/.016,2.))*step(.4,fract((vG.x+vG.y*.7+vG.z)*260.)); diffuseColor.rgb=mix(diffuseColor.rgb,uL*(diffuseColor.rgb/diffuse),km)*(.78+.44*vn(vG*100.))*(1.-.6*jo); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.27,.19)*vColor,pt*.7);', '#6b4a31'), manche: mk('mancheC', { color: '#59603f', roughness: .95 }, toile, 'diffuseColor.rgb*=.8+.4*vn(vG*260.);') }
-    : { gant: mk('gantS', { color: '#7f836a', roughness: .85 }, gant, 'float fm=fwidth(vM)*.7+.004,km=smoothstep(.5-fm,.5+fm,vM),jo=exp(-pow((vM-.5)/.035,2.)),pt=exp(-pow((vM-.6)/.016,2.))*step(.4,fract((vG.x+vG.y*.7+vG.z)*260.)); diffuseColor.rgb=mix(diffuseColor.rgb,uL*(diffuseColor.rgb/diffuse),km)*(.78+.44*vn(vG*100.))*(1.-.6*jo); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.27,.19)*vColor,pt*.7);', '#4a4a40'), manche: mk('mancheS', { color: '#ffffff', roughness: .95 }, toile, 'vec3 w=pow(abs(normalize(vGn)),vec3(4.));w/=w.x+w.y+w.z; diffuseColor.rgb*=(texture2D(tC,vG.zy*3.).rgb*w.x+texture2D(tC,vG.xz*3.).rgb*w.y+texture2D(tC,vG.xy*3.).rgb*w.z)*vec3(.34,.36,.24);') };
+  const tis = 'float relief(vec3 p){return .00022*toile(p,2100.)+.0009*vn(p*170.);}';
+  return hunt ? { gant: mk('gantC', { color: '#6f6a4c', roughness: .9 }, MAIN, MAIN_COUL, '#5a3c27'), manche: mk('mancheC', { color: '#59603f', roughness: .95 }, tis, 'diffuseColor.rgb*=.8+.4*vn(vG*260.);') }
+    : { gant: mk('gantS', { color: '#5d614e', roughness: .9 }, MAIN, MAIN_COUL, '#4b4a3f'), manche: mk('mancheS', { color: '#ffffff', roughness: .95 }, tis, 'vec3 w=pow(abs(normalize(vGn)),vec3(4.));w/=w.x+w.y+w.z; diffuseColor.rgb*=(texture2D(tC,vG.zy*3.).rgb*w.x+texture2D(tC,vG.xz*3.).rgb*w.y+texture2D(tC,vG.xy*3.).rgb*w.z)*vec3(.34,.36,.24);') };
 }
 // fusil photogrammétrique (Poly Haven, CC0) ; la crosse prend la teinte de l'arme choisie
 function buildRifle(W) {
